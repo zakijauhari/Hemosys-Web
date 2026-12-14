@@ -1,0 +1,602 @@
+-- HEMOSYS — verifikasi RLS (skenario pengguna & admin), versi 0005
+--
+-- Jalankan di database yang sudah dimigrasikan:
+--   * Supabase SQL Editor (berjalan sebagai postgres), atau
+--   * `npm run check:db` (PGlite lokal, otomatis).
+--
+-- Prasyarat manual: siapkan 4 akun uji lewat Supabase Auth lalu ganti UUID
+-- di bawah. Akun harus sudah punya profil (dibuat otomatis oleh trigger).
+-- Jangan gunakan data responden asli.
+--
+-- Script membuat data uji lalu ROLLBACK. Jika ada FAIL, script berhenti.
+
+begin;
+
+-- GANTI dengan UUID akun uji milikmu (mode manual).
+select set_config('hemosys.user_a', '00000000-0000-4000-8000-00000000000a', true);
+select set_config('hemosys.user_b', '00000000-0000-4000-8000-00000000000b', true);
+select set_config('hemosys.user_c', '00000000-0000-4000-8000-00000000000c', true);
+select set_config('hemosys.user_d', '00000000-0000-4000-8000-00000000000d', true);
+
+-- ============================================================
+-- Setup sebagai pemilik DB (mensimulasikan server/service role)
+-- ============================================================
+insert into public.user_roles (user_id, role)
+values
+  (current_setting('hemosys.user_c')::uuid, 'admin'),
+  (current_setting('hemosys.user_d')::uuid, 'super_admin')
+on conflict do nothing;
+
+insert into public.admin_audit_logs (admin_user_id, action, resource_type)
+values (current_setting('hemosys.user_c')::uuid, 'test_seed_audit', 'screening_session');
+
+insert into public.consent_notices (version, title)
+values ('notice-uji-1', 'Notis uji (bukan notis final)');
+
+insert into public.consent_records
+  (user_id, notice_version, status, actor_type, consent_method, evidence_ref, age_band_at_consent)
+values
+  (current_setting('hemosys.user_a')::uuid, 'notice-uji-1', 'granted',
+   'guardian', 'offline_school', 'bukti-uji-001', '12-15');
+
+-- Age band dan permintaan penghapusan: seed lewat jalur server (service role).
+insert into public.profile_age_bands (user_id, age_band)
+values (current_setting('hemosys.user_a')::uuid, '12_15');
+
+insert into public.account_deletion_requests (user_id, reason_code)
+values (current_setting('hemosys.user_a')::uuid, 'privacy');
+
+-- Trigger profil: metadata jahat tidak boleh menggagalkan signup.
+do $$
+declare
+  v_name text;
+begin
+  insert into auth.users (id, email, raw_user_meta_data)
+  values (
+    '00000000-0000-4000-8000-00000000000e', 'uji-e@contoh.test',
+    jsonb_build_object('display_name', '   ' || repeat('x', 120) || '   ')
+  );
+  select display_name into v_name from public.profiles
+  where id = '00000000-0000-4000-8000-00000000000e';
+  if v_name is distinct from repeat('x', 80) then
+    raise exception 'FAIL trigger: display_name tidak di-trim/dibatasi (%)', v_name;
+  end if;
+
+  insert into auth.users (id, email, raw_user_meta_data)
+  values (
+    '00000000-0000-4000-8000-00000000000f', 'uji-f@contoh.test',
+    jsonb_build_object('display_name', '   ')
+  );
+  select display_name into v_name from public.profiles
+  where id = '00000000-0000-4000-8000-00000000000f';
+  if v_name is not null then
+    raise exception 'FAIL trigger: display_name spasi harus jadi null';
+  end if;
+
+  raise notice 'PASS setup: trigger display_name aman';
+end $$;
+
+-- Consent: FK notis & metode dibatasi; metadata audit dibatasi.
+do $$
+begin
+  begin
+    insert into public.consent_records
+      (user_id, notice_version, status, actor_type, consent_method)
+    values (current_setting('hemosys.user_a')::uuid, 'notice-tak-ada',
+            'granted', 'self', 'digital');
+    raise exception 'FAIL consent: versi notis tak dikenal diterima';
+  exception when foreign_key_violation then null;
+  end;
+
+  begin
+    insert into public.consent_records
+      (user_id, notice_version, status, actor_type, consent_method)
+    values (current_setting('hemosys.user_a')::uuid, 'notice-uji-1',
+            'granted', 'self', 'bebas');
+    raise exception 'FAIL consent: metode consent tidak valid diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.admin_audit_logs
+      (admin_user_id, action, resource_type, metadata)
+    values (current_setting('hemosys.user_c')::uuid, 'test', 'x',
+            '{"display_name": "Bocor"}'::jsonb);
+    raise exception 'FAIL audit: metadata berisi PII diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.admin_audit_logs
+      (admin_user_id, action, resource_type, metadata)
+    values (current_setting('hemosys.user_c')::uuid, 'test', 'x',
+            '{"page": {"nested": true}}'::jsonb);
+    raise exception 'FAIL audit: metadata non-skalar diterima';
+  exception when check_violation then null;
+  end;
+
+  insert into public.admin_audit_logs
+    (admin_user_id, action, resource_type, metadata)
+  values (current_setting('hemosys.user_c')::uuid, 'test', 'x',
+          '{"page": 1, "page_size": 20}'::jsonb);
+
+  begin
+    insert into public.profile_age_bands (user_id, age_band)
+    values (current_setting('hemosys.user_b')::uuid, 'anak');
+    raise exception 'FAIL age_band: nilai di luar daftar diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    insert into public.account_deletion_requests (user_id, reason_code)
+    values (current_setting('hemosys.user_a')::uuid, 'privacy');
+    raise exception 'FAIL deletion: dua permintaan pending untuk satu pengguna diterima';
+  exception when unique_violation then null;
+  end;
+
+  begin
+    insert into public.account_deletion_requests (user_id, reason_code)
+    values (current_setting('hemosys.user_b')::uuid, 'bebas');
+    raise exception 'FAIL deletion: reason_code tidak valid diterima';
+  exception when check_violation then null;
+  end;
+
+  raise notice 'PASS setup: consent FK/check, audit allowlist, age_band & deletion constraint';
+end $$;
+
+-- Helper role tidak lagi di public (tidak terekspos RPC).
+do $$
+begin
+  if to_regprocedure('public.is_admin()') is not null
+     or to_regprocedure('public.has_role(text[])') is not null
+     or to_regprocedure('public.is_super_admin()') is not null then
+    raise exception 'FAIL helper: fungsi role masih ada di schema public';
+  end if;
+  if to_regprocedure('private.is_admin()') is null
+     or to_regprocedure('private.has_role(text[])') is null then
+    raise exception 'FAIL helper: fungsi private hilang';
+  end if;
+end $$;
+
+-- ============================================================
+-- Pengguna B (biasa): buat sesi draft + jadwal TTD miliknya
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_b'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_id uuid;
+begin
+  insert into public.screening_sessions (user_id, ruleset_version)
+  values (current_setting('hemosys.user_b')::uuid, '0.1-draft-test')
+  returning id into v_id;
+  perform set_config('hemosys.sess_b', v_id::text, true);
+
+  insert into public.ttd_schedules (user_id, preferred_day)
+  values (current_setting('hemosys.user_b')::uuid, 1)
+  returning id into v_id;
+  perform set_config('hemosys.sched_b', v_id::text, true);
+
+  raise notice 'PASS B: membuat sesi & jadwal milik sendiri';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- Pengguna A (biasa): isolasi data & larangan eskalasi
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_a'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_n int;
+  v_id uuid;
+begin
+  -- profil sendiri terlihat, profil orang lain tidak
+  select count(*) into v_n from public.profiles
+  where id = current_setting('hemosys.user_a')::uuid;
+  if v_n <> 1 then raise exception 'FAIL A: profil sendiri tidak terlihat (%)', v_n; end if;
+
+  select count(*) into v_n from public.profiles
+  where id = current_setting('hemosys.user_b')::uuid;
+  if v_n <> 0 then raise exception 'FAIL A: profil orang lain terlihat (%)', v_n; end if;
+
+  update public.profiles set display_name = 'Pengguna A (uji)'
+  where id = current_setting('hemosys.user_a')::uuid;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then raise exception 'FAIL A: update profil sendiri gagal'; end if;
+
+  update public.profiles set display_name = 'Dijajah'
+  where id = current_setting('hemosys.user_b')::uuid;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then raise exception 'FAIL A: update profil orang lain berhasil'; end if;
+
+  -- sesi sendiri: draft -> jawaban -> submit
+  insert into public.screening_sessions (user_id, ruleset_version)
+  values (current_setting('hemosys.user_a')::uuid, '0.1-draft-test')
+  returning id into v_id;
+  perform set_config('hemosys.sess_a', v_id::text, true);
+
+  begin
+    insert into public.screening_sessions (user_id, ruleset_version)
+    values (current_setting('hemosys.user_b')::uuid, '0.1-draft-test');
+    raise exception 'FAIL A: insert sesi untuk pengguna lain diizinkan';
+  exception when insufficient_privilege then null;
+  end;
+
+  insert into public.screening_answers (session_id, question_number, answer_code)
+  values (current_setting('hemosys.sess_a')::uuid, 4, 'often');
+
+  begin
+    insert into public.screening_answers (session_id, question_number, answer_code)
+    values (current_setting('hemosys.sess_b')::uuid, 4, 'often');
+    raise exception 'FAIL A: insert jawaban ke sesi pengguna lain diizinkan';
+  exception when insufficient_privilege then null;
+  end;
+
+  update public.screening_sessions
+  set status = 'submitted', submitted_at = now()
+  where id = current_setting('hemosys.sess_a')::uuid;
+  get diagnostics v_n = row_count;
+  if v_n <> 1 then raise exception 'FAIL A: submit sesi sendiri gagal'; end if;
+
+  begin
+    insert into public.screening_answers (session_id, question_number, answer_code)
+    values (current_setting('hemosys.sess_a')::uuid, 5, 'often');
+    raise exception 'FAIL A: jawaban masih bisa ditulis setelah submit';
+  exception when insufficient_privilege then null;
+  end;
+
+  update public.screening_sessions set status = 'processed'
+  where id = current_setting('hemosys.sess_a')::uuid;
+  get diagnostics v_n = row_count;
+  if v_n <> 0 then raise exception 'FAIL A: sesi ter-submit masih bisa diubah'; end if;
+
+  select count(*) into v_n from public.screening_sessions
+  where user_id = current_setting('hemosys.user_b')::uuid;
+  if v_n <> 0 then raise exception 'FAIL A: sesi pengguna lain terlihat (%)', v_n; end if;
+
+  -- consent: baca milik sendiri; client TIDAK boleh menulis consent apa pun
+  select count(*) into v_n from public.consent_records;
+  if v_n <> 1 then raise exception 'FAIL A: consent sendiri tidak terlihat (%)', v_n; end if;
+
+  begin
+    insert into public.consent_records
+      (user_id, notice_version, status, actor_type, consent_method)
+    values (current_setting('hemosys.user_a')::uuid, 'notice-uji-1',
+            'granted', 'guardian', 'digital');
+    raise exception 'FAIL A: client bisa mengklaim consent/consent wali';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- eskalasi role dilarang
+  begin
+    insert into public.user_roles (user_id, role)
+    values (current_setting('hemosys.user_a')::uuid, 'admin');
+    raise exception 'FAIL A: pengguna bisa memberi role admin ke dirinya';
+  exception when insufficient_privilege then null;
+  end;
+
+  select count(*) into v_n from public.user_roles;
+  if v_n <> 0 then raise exception 'FAIL A: role pengguna lain terlihat (%)', v_n; end if;
+
+  -- TTD: jadwal & log sendiri; tidak boleh merujuk jadwal orang lain
+  insert into public.ttd_schedules (user_id, preferred_day)
+  values (current_setting('hemosys.user_a')::uuid, 3)
+  returning id into v_id;
+  perform set_config('hemosys.sched_a', v_id::text, true);
+
+  insert into public.ttd_logs (user_id, schedule_id, logged_date, status)
+  values (current_setting('hemosys.user_a')::uuid,
+          current_setting('hemosys.sched_a')::uuid, current_date, 'taken');
+
+  begin
+    insert into public.ttd_logs (user_id, schedule_id, logged_date, status)
+    values (current_setting('hemosys.user_a')::uuid,
+            current_setting('hemosys.sched_b')::uuid, current_date + 1, 'taken');
+    raise exception 'FAIL A: log TTD merujuk jadwal pengguna lain diizinkan';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- edukasi: draft tidak terlihat; menulis konten dilarang
+  select count(*) into v_n from public.educational_contents;
+  if v_n <> 0 then raise exception 'FAIL A: konten draft terlihat publik (%)', v_n; end if;
+
+  begin
+    insert into public.educational_contents (title, slug, content_type)
+    values ('Konten liar', 'konten-liar', 'article');
+    raise exception 'FAIL A: pengguna biasa bisa menulis konten edukasi';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- audit log tidak dapat dibaca client sama sekali
+  begin
+    select count(*) into v_n from public.admin_audit_logs;
+    raise exception 'FAIL A: audit log dapat dibaca client';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- age band: baca milik sendiri; client tidak boleh menulis
+  select count(*) into v_n from public.profile_age_bands;
+  if v_n <> 1 then raise exception 'FAIL A: age band sendiri tidak terlihat (%)', v_n; end if;
+
+  begin
+    insert into public.profile_age_bands (user_id, age_band)
+    values (current_setting('hemosys.user_a')::uuid, '18_plus');
+    raise exception 'FAIL A: client bisa menulis age band';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    update public.profile_age_bands set age_band = '18_plus'
+    where user_id = current_setting('hemosys.user_a')::uuid;
+    raise exception 'FAIL A: client bisa mengubah age band';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    delete from public.profile_age_bands
+    where user_id = current_setting('hemosys.user_a')::uuid;
+    raise exception 'FAIL A: client bisa menghapus age band';
+  exception when insufficient_privilege then null;
+  end;
+
+  -- permintaan penghapusan: baca milik sendiri; client tidak boleh menulis
+  select count(*) into v_n from public.account_deletion_requests;
+  if v_n <> 1 then raise exception 'FAIL A: permintaan hapus sendiri tidak terlihat (%)', v_n; end if;
+
+  begin
+    insert into public.account_deletion_requests (user_id, reason_code)
+    values (current_setting('hemosys.user_a')::uuid, 'other');
+    raise exception 'FAIL A: client bisa membuat permintaan hapus langsung';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    update public.account_deletion_requests set status = 'cancelled'
+    where user_id = current_setting('hemosys.user_a')::uuid;
+    raise exception 'FAIL A: client bisa mengubah permintaan hapus';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    delete from public.account_deletion_requests
+    where user_id = current_setting('hemosys.user_a')::uuid;
+    raise exception 'FAIL A: client bisa menghapus permintaan hapus';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS A: isolasi data, draft-only writes, anti-eskalasi, consent/age_band/deletion server-only';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- Simulasi backend (service role): tulis hasil & penjelasan
+-- ============================================================
+insert into public.screening_results (session_id, engine_version)
+values (current_setting('hemosys.sess_a')::uuid, '0.1-draft-test');
+
+insert into public.screening_explanations
+  (result_id, model_id, prompt_version, explanation, status)
+select r.id, 'test-model', 'v1-test', '{"summary": "uji"}'::jsonb, 'fallback'
+from public.screening_results r
+where r.session_id = current_setting('hemosys.sess_a')::uuid;
+
+-- ============================================================
+-- A: hasil hanya milik sendiri; tulis hasil dilarang
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_a'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n from public.screening_results;
+  if v_n <> 1 then raise exception 'FAIL A2: hasil sendiri tidak terlihat (%)', v_n; end if;
+
+  select count(*) into v_n from public.screening_explanations;
+  if v_n <> 1 then raise exception 'FAIL A2: penjelasan sendiri tidak terlihat (%)', v_n; end if;
+
+  begin
+    insert into public.screening_results (session_id, engine_version)
+    values (current_setting('hemosys.sess_a')::uuid, 'palsu');
+    raise exception 'FAIL A2: pengguna bisa menulis hasil';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS A2: hasil/penjelasan hanya baca milik sendiri';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- B: tidak melihat hasil milik A
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_b'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n from public.screening_results;
+  if v_n <> 0 then raise exception 'FAIL B2: hasil pengguna lain terlihat (%)', v_n; end if;
+
+  select count(*) into v_n from public.screening_explanations;
+  if v_n <> 0 then raise exception 'FAIL B2: penjelasan pengguna lain terlihat (%)', v_n; end if;
+
+  select count(*) into v_n from public.profile_age_bands;
+  if v_n <> 0 then raise exception 'FAIL B2: age band pengguna lain terlihat (%)', v_n; end if;
+
+  select count(*) into v_n from public.account_deletion_requests;
+  if v_n <> 0 then raise exception 'FAIL B2: permintaan hapus pengguna lain terlihat (%)', v_n; end if;
+
+  raise notice 'PASS B2: hasil/age_band/permintaan hapus pengguna lain tidak terlihat';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- C: admin — TIDAK ada akses client ke data personal/audit
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_c'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n from public.screening_sessions;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca sesi (%)', v_n; end if;
+
+  select count(*) into v_n from public.screening_answers;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca jawaban (%)', v_n; end if;
+
+  select count(*) into v_n from public.screening_results;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca hasil (%)', v_n; end if;
+
+  select count(*) into v_n from public.screening_explanations;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca penjelasan (%)', v_n; end if;
+
+  select count(*) into v_n from public.profiles
+  where id = current_setting('hemosys.user_a')::uuid;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca profil responden'; end if;
+
+  begin
+    select count(*) into v_n from public.admin_audit_logs;
+    raise exception 'FAIL C: admin client membaca audit log';
+  exception when insufficient_privilege then null;
+  end;
+
+  select count(*) into v_n from public.profile_age_bands;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca age band (%)', v_n; end if;
+
+  select count(*) into v_n from public.account_deletion_requests;
+  if v_n <> 0 then raise exception 'FAIL C: admin client membaca permintaan hapus (%)', v_n; end if;
+
+  -- kelola konten tetap boleh (policy private.is_admin)
+  insert into public.educational_contents
+    (title, slug, content_type, body, source_reference, reviewed_by, reviewed_at, status)
+  values
+    ('Konten uji terbit', 'uji-konten-terbit', 'article', 'Isi uji',
+     'Uji otomatis RLS', current_setting('hemosys.user_c')::uuid, now(), 'published');
+
+  begin
+    insert into public.user_roles (user_id, role)
+    values (current_setting('hemosys.user_c')::uuid, 'super_admin');
+    raise exception 'FAIL C: admin bisa menaikkan dirinya jadi super_admin';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS C: data personal tidak bisa diakses client admin; konten tetap bisa dikelola';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- D: super_admin — juga tanpa akses client ke data/audit
+-- ============================================================
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_d'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n from public.screening_sessions;
+  if v_n <> 0 then raise exception 'FAIL D: super_admin client membaca sesi (%)', v_n; end if;
+
+  begin
+    select count(*) into v_n from public.admin_audit_logs;
+    raise exception 'FAIL D: super_admin client membaca audit log';
+  exception when insufficient_privilege then null;
+  end;
+
+  select count(*) into v_n from public.profile_age_bands;
+  if v_n <> 0 then raise exception 'FAIL D: super_admin client membaca age band (%)', v_n; end if;
+
+  select count(*) into v_n from public.account_deletion_requests;
+  if v_n <> 0 then raise exception 'FAIL D: super_admin client membaca permintaan hapus (%)', v_n; end if;
+
+  raise notice 'PASS D: super_admin tidak punya akses client ke data/audit';
+end $$;
+
+reset role;
+
+-- ============================================================
+-- anon: hanya konten approved/published dan notis consent aktif
+-- ============================================================
+select set_config('request.jwt.claims', '', true);
+set local role anon;
+
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n from public.educational_contents;
+  if v_n <> 1 then raise exception 'FAIL anon: konten terlihat % (harusnya hanya 1 published)', v_n; end if;
+
+  select count(*) into v_n from public.consent_notices;
+  if v_n <> 1 then raise exception 'FAIL anon: notis consent aktif tidak terbaca (%)', v_n; end if;
+
+  begin
+    select count(*) into v_n from public.screening_sessions;
+    raise exception 'FAIL anon: sesi skrining terbaca publik';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    insert into public.educational_contents (title, slug, content_type)
+    values ('Konten anon', 'konten-anon', 'article');
+    raise exception 'FAIL anon: anon bisa menulis konten';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    select count(*) into v_n from public.profile_age_bands;
+    raise exception 'FAIL anon: age band terbaca publik';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    select count(*) into v_n from public.account_deletion_requests;
+    raise exception 'FAIL anon: permintaan hapus terbaca publik';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS anon: hanya konten terbit & notis aktif yang terlihat';
+end $$;
+
+reset role;
+
+do $$ begin raise notice 'SEMUA PEMERIKSAAN RLS LULUS'; end $$;
+
+rollback;

@@ -1,0 +1,132 @@
+# HEMOSYS — Security, Privacy & Child Data Protection
+
+**Versi:** 1.0-draft
+
+## 1. Data Protection by Design
+
+HEMOSYS memproses data terkait kesehatan dan ditujukan antara lain kepada remaja usia 12–15 tahun. Perlakukan seluruh data skrining sebagai data sensitif. Terapkan minimisasi data, pembatasan tujuan, transparansi, kontrol akses, dan retensi terbatas.
+
+Dokumen ini bukan pendapat hukum. Sebelum peluncuran, pengelola harus meminta peninjauan institusi/penasihat hukum terkait UU Perlindungan Data Pribadi, ketentuan pemrosesan data anak, persetujuan orang tua/wali, dan kewajiban lain yang berlaku di Indonesia.
+
+## 2. Persetujuan dan Transparansi
+
+- Tampilkan penjelasan dengan bahasa sesuai usia.
+- Jelaskan tujuan pengumpulan, jenis data, penggunaan AI/provider, siapa yang dapat melihat data, masa retensi, dan cara meminta akses/koreksi/penghapusan.
+- Rancang mekanisme persetujuan orang tua/wali sesuai hasil tinjauan hukum dan institusi.
+- Jangan menganggap checkbox sederhana otomatis memenuhi seluruh kewajiban persetujuan.
+- Simpan versi notice, waktu, status, dan bukti proses persetujuan minimum yang diperlukan.
+- Jangan memaksa pengguna memberikan data yang tidak dibutuhkan.
+
+Implementasi saat ini: tabel `consent_notices` + `consent_records` (actor_type, consent_method, evidence_ref, age_band). Penulisan consent hanya lewat server; client tidak dapat membuat klaim consent atau klaim consent wali. Versi notice divalidasi dengan foreign key. **Verifikasi wali dan pemenuhan syarat consent untuk usia 12–15 tahun belum final** — menunggu tinjauan hukum/institusi (lihat `docs/PENDING_DECISIONS.md`). Persetujuan mandiri tidak dengan sendirinya memenuhi kewajiban consent pengguna di bawah umur.
+
+## 3. Autentikasi dan Otorisasi
+
+- Gunakan Supabase Auth.
+- Terapkan RLS pada seluruh tabel yang berisi data pengguna.
+- Pengguna hanya dapat membaca/mengubah data miliknya.
+- Admin menggunakan role server-side yang tidak dapat diubah oleh pengguna.
+- Endpoint admin memeriksa izin pada setiap request.
+- Gunakan MFA untuk admin bila tersedia.
+- Hindari akun admin bersama.
+
+Arsitektur akses admin: **server-only**. RLS tidak memberikan admin/super_admin akses baca langsung ke profil, sesi, jawaban, hasil, penjelasan, consent, age band, permintaan penghapusan, atau audit log. Backend Cloudflare Functions memverifikasi JWT dan role dari `user_roles` (service role), lalu membaca data dengan service role. Middleware bersama (`functions/api/admin/_lib/`) dipakai setiap endpoint; service-role key hanya ada di environment server. Akses data individual oleh admin wajib tercatat di `admin_audit_logs` **sebelum** data dibaca; bila pencatatan audit gagal, request gagal (fail closed).
+
+Verifikasi token: `requireUser`/`requireAdmin` memanggil `auth.getUser(token)` sehingga signature/validitas token diverifikasi oleh Supabase Auth, bukan hanya decode payload. Klaim `auth_time`/`amr` baru dibaca setelah verifikasi itu berhasil. Mock lokal (`scripts/mock-supabase.mjs`) hanya men-decode payload tanpa verifikasi signature; hasil `test:runtime` **bukan** bukti autentikasi produksi.
+
+Otorisasi tambahan:
+- Tulis `profile_age_bands` hanya lewat backend; client hanya membaca miliknya. Nilai adalah deklarasi mandiri, bukan verifikasi.
+- Persetujuan/penolakan/rekonsiliasi `account_deletion_requests` hanya `super_admin` (`requireSuperAdmin` + `withSuperAdminAudit`). Admin tidak boleh meninjau permintaannya sendiri.
+- Pengajuan penghapusan memerlukan **reautentikasi segar** (klaim `auth_time`/`amr` maksimal 10 menit — bukan hanya `iat`) dan frasa konfirmasi `HAPUS AKUN`.
+- Eksekusi penghapusan memakai Auth Admin API dari backend; tidak ada cron/auto-delete. Operasi idempotent; bila Auth berhasil tetapi update status gagal, status tetap `approved` dan direkonsiliasi manual oleh super_admin.
+
+## 4. Secret Management
+
+- TokenHarbor API key dan Supabase service-role key hanya di server secret store.
+- Jangan commit `.env`.
+- Sediakan `.env.example` tanpa nilai rahasia.
+- `.dev.vars` (runtime Functions lokal) di-ignore Git; `.dev.vars.example` hanya berisi nilai mock.
+- Rotasi secret jika terpapar.
+- Jangan menulis token, password, atau data sensitif ke log.
+- Konfigurasi server divalidasi saat runtime (`createAdminClient` gagal cepat bila `SUPABASE_URL`/`SUPABASE_SERVICE_ROLE_KEY` kosong). Secret server tidak boleh berawalan `VITE_`.
+- Pemisahan environment (development/testing/production) dan variabelnya didokumentasikan di `docs/ENVIRONMENTS.md`.
+
+## 5. Data Minimization dan AI
+
+- Jangan mengirim identitas langsung ke TokenHarbor.
+- Kirim temuan minimum yang diperlukan untuk penjelasan.
+- Tinjau ketentuan retensi/pemrosesan data pihak ketiga.
+- Jangan memasukkan data pengguna ke analytics pihak ketiga tanpa dasar dan persetujuan yang sesuai.
+
+## 6. Audit
+
+Catat:
+- akses admin ke daftar responden dan detail skrining;
+- ekspor data;
+- perubahan role;
+- perubahan konten edukasi;
+- perubahan konfigurasi aturan/prompt;
+- tindakan penghapusan atau koreksi.
+
+Audit log harus memiliki akses terbatas dan tidak memuat isi data sensitif secara berlebihan.
+
+Aturan implementasi saat ini (migrasi 0004–0005):
+- `admin_audit_logs` hanya ditulis server dan hanya dibaca melalui backend; client tidak memiliki grant/policy baca.
+- `metadata` dibatasi allowlist key skalar: `count`, `format`, `page`, `page_size`, `period`, `reason`, `result`, `status`. Trigger database menolak key lain (mis. nama/email) dan nilai non-skalar. Nama, email, jawaban kuesioner, nilai Hb, dan data kesehatan dilarang masuk metadata.
+- Audit ditulis sebelum operasi sensitif; kegagalan menulis audit menggagalkan operasi (fail closed). Ini berlaku untuk daftar/detail responden, daftar permintaan penghapusan, pengajuan/pembatalan permintaan oleh pengguna, dan persetujuan/penolakan/rekonsiliasi oleh super_admin.
+- Aksi audit baru: `view_deletion_requests`, `review_deletion_request`; permintaan pengguna memakai `delete_account` dengan metadata `status`/`reason`.
+- Residual risk: operator dengan akses SQL Editor atau service-role key dapat membaca data tanpa audit aplikasi. Akses ini harus dibatasi pada operator tepercaya, dirotasi, dan tunduk pada prosedur internal; bukan jalur produk.
+
+## 6a. Age Band (keputusan: deklarasi mandiri)
+
+Keputusan pemilik program: gunakan **kelompok usia** (`under_12`, `12_15`, `16_17`, `18_plus`) di tabel `profile_age_bands`, bukan tanggal/tahun lahir. Q1 kuesioner tetap ada sebagai usia konteks sesi dan tidak diganti.
+
+- Nilai bersifat **self-declared**; bukan verifikasi usia/identitas. Jangan diperlakukan sebagai bukti.
+- Penulisan hanya lewat backend; client hanya membaca miliknya.
+- Belum ada pemblokiran fitur atau kewajiban consent wali yang diaktifkan berdasarkan band. Status kelayakan per kelompok masih menunggu kebijakan institusi (`docs/PENDING_DECISIONS.md`).
+- Data band tidak boleh dipakai untuk aturan klinis apa pun.
+
+## 7. Ekspor
+
+- Batasi ekspor pada admin yang diberi izin.
+- Minta filter/periode dan alasan bila sesuai kebijakan.
+- Catat siapa, kapan, jenis data, dan cakupan ekspor.
+- Hindari memasukkan identitas langsung kecuali benar-benar diperlukan.
+- Statistik kelompok kecil perlu disembunyikan atau digabung.
+
+## 8. Retensi dan Penghapusan
+
+Tetapkan jadwal retensi untuk profil, sesi skrining, hasil, log TTD, AI explanation, audit log, dan backup. Terapkan permintaan akses/koreksi/penghapusan sesuai kebijakan dan hukum. Penghapusan harus memperhitungkan backup serta data turunan.
+
+Alur permintaan penghapusan akun sudah diimplementasikan (tabel `account_deletion_requests`, endpoint pengguna, persetujuan super_admin, audit fail closed, idempotent/rekonsiliasi). **Tidak ada penghapusan otomatis/cron dan belum ada masa retensi final**; opsi retensi/backup ada di `docs/PENDING_DECISIONS.md` dan menunggu keputusan pemilik program/penanggung jawab privasi.
+
+Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/jawaban/hasil/penjelasan, jadwal/log TTD. Audit log dipertahankan (aktor menjadi null). Backup/PITR tetap menyimpan salinan sampai masa simpan provider berakhir; ini harus dijelaskan di notis privasi dan kebijakan retensi. Penghapusan akun **tidak** dipicu otomatis dan tidak menghapus backup.
+
+## 9. Keamanan Aplikasi
+
+- HTTPS.
+- Validasi input di server.
+- Proteksi CSRF sesuai arsitektur autentikasi.
+- CORS allowlist.
+- Rate limiting.
+- Proteksi terhadap XSS, SQL injection, IDOR, dan privilege escalation.
+- Dependensi diperbarui dan dipindai.
+- Error response tidak membocorkan stack trace/secret.
+- Backup dan prosedur pemulihan diuji.
+- Pisahkan environment development dan production.
+
+## 10. Checklist Rilis
+
+- [ ] RLS seluruh tabel diuji dengan dua akun berbeda.
+- [ ] Pengguna biasa tidak dapat mengakses endpoint admin.
+- [ ] Role tidak dapat dipalsukan melalui request body.
+- [ ] Hanya super_admin dapat menyetujui/menolak penghapusan; self-approval ditolak.
+- [ ] Pengajuan penghapusan menolak sesi tanpa `auth_time`/`amr` segar dan frasa salah.
+- [ ] Client tidak dapat insert/update/delete pada `profile_age_bands`/`account_deletion_requests`; admin pun tidak membaca via client.
+- [ ] Penghapusan idempotent; rekonsiliasi diuji saat update status gagal.
+- [ ] TokenHarbor key tidak terlihat di browser.
+- [ ] Ekspor tercatat.
+- [ ] Penghapusan akun/data diuji.
+- [ ] Consent/privacy flow ditinjau.
+- [ ] Data anak dan penggunaan provider eksternal ditinjau secara hukum/institusi.
+- [ ] Kebijakan retensi dan backup disahkan.
+- [ ] Penanganan insiden ditetapkan.

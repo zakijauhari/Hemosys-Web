@@ -1,0 +1,134 @@
+# HEMOSYS — Environment Architecture & Local-First Development
+
+Status: development lokal. **Tidak ada Supabase Cloud yang dibuat/dihubungkan.**
+
+## 1. Pemisahan environment
+
+| Aspek | Development | Testing | Production |
+|---|---|---|---|
+| Frontend | Vite dev server lokal | Vitest (Node) + build Vite | Cloudflare Pages |
+| API | Pages Functions lokal (`wrangler pages dev`) atau tidak dijalankan | Unit test Functions (Vitest, client dimock) | Cloudflare Pages Functions |
+| Database | PGlite in-memory (migration + RLS) | PGlite (database kosong setiap run) | Supabase PostgreSQL |
+| Auth | Stub `auth.uid()` di PGlite; tidak ada Auth nyata | Mock `getUser`/role | Supabase Auth |
+| AI | Tidak dipanggil | Contract test dengan response mock | TokenHarbor dari backend |
+| Secret | `.dev.vars` lokal (tidak di-commit) | Dummy string | Cloudflare secret store |
+| Data | Sintetis saja | Sintetis saja | Data responden nyata (setelah persetujuan) |
+
+Business logic tidak boleh bergantung pada lingkungan. Perpindahan dari lokal
+ke Supabase Cloud hanya mengganti nilai environment, bukan kode.
+
+## 2. Variabel dan validasi
+
+| Variabel | Dipakai | Prefix | Catatan |
+|---|---|---|---|
+| `VITE_SUPABASE_URL` | frontend | `VITE_` | URL proyek |
+| `VITE_SUPABASE_ANON_KEY` | frontend | `VITE_` | Kunci publik; aman di browser bersama RLS |
+| `SUPABASE_URL` | backend Functions | tanpa `VITE_` | Nilai yang sama dengan frontend |
+| `SUPABASE_SERVICE_ROLE_KEY` | backend Functions | tanpa `VITE_` | **Rahasia**; bypass RLS |
+| `TOKENHARBOR_API_KEY` | backend Functions | tanpa `VITE_` | **Rahasia** |
+| `TOKENHARBOR_BASE_URL` | backend Functions | tanpa `VITE_` | Endpoint provider |
+| `TOKENHARBOR_MODEL` | backend Functions | tanpa `VITE_` | Nama model |
+
+Aturan:
+
+- Secret tidak pernah memakai prefix `VITE_`, tidak masuk repo, tidak masuk log.
+- `.env.example` hanya placeholder.
+- Validasi runtime: `createAdminClient` gagal cepat bila `SUPABASE_URL` atau
+  `SUPABASE_SERVICE_ROLE_KEY` kosong.
+- Jangan menaruh service-role key/TokenHarbor key di `.env` root yang dibaca
+  Vite. Untuk Functions lokal gunakan `.dev.vars`.
+
+Konfigurasi per environment disimpan di secret store masing-masing:
+
+- Development: `.dev.vars` (gitignored) + `.env.local` frontend bila perlu.
+- Testing/CI: environment variables CI; nilai dummy untuk unit test.
+- Production: Cloudflare Pages environment variables + secrets; Supabase
+  dashboard untuk konfigurasi Auth.
+
+## 3. Local-first workflow
+
+```bash
+npm install
+cp .env.example .env.local      # isi VITE_* bila ingin dev server; secret server tidak perlu
+npm run dev                     # frontend
+npm run check:db                # migration 0001–0005 dari database kosong + RLS (PGlite)
+npm test                        # unit test (Vitest, Supabase client dimock)
+npm run typecheck               # TS strict frontend + Functions
+npm run build                   # typecheck + build produksi
+```
+
+Yang benar-benar diuji lokal:
+
+- Urutan seluruh migration pada database kosong; constraint, FK, trigger,
+  index, RLS, grant dasar.
+- Isolasi data antarpengguna dan larangan tulis client untuk consent, age
+  band, permintaan hapus akun.
+- Logika backend yang tidak butuh jaringan: sanitasi audit, otorisasi role,
+  cek reautentikasi (`auth_time`/`amr`), transisi status penghapusan,
+  idempotensi/rekonsiliasi, validasi input.
+
+### 3.1 Runtime lokal (Stage 3.5)
+
+Prasyarat: Node >=20.3. Wrangler dipin ke `4.86.0` karena versi lebih baru
+mewajibkan Node >=22. `npm install` memakai `.npmrc` (`legacy-peer-deps`)
+karena peer opsional `@cloudflare/workers-types` di Wrangler masih `^4`
+sementara proyek memakai v5; peer itu tidak dipakai runtime.
+
+```bash
+npm run build                     # wajib sebelum Pages/runtime
+npm run runtime:mock              # mock Supabase test-only di :54321
+npm run dev:pages                 # Pages + Functions asli di :8788 (.dev.vars)
+npm run dev                       # Vite di :5173, proxy /api -> :8788
+npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
+```
+
+- `test:runtime` membuat prosesnya sendiri, memakai port terpisah, menunggu
+  siap, menangkap stdout/stderr, lalu mematikan hanya proses yang ia buat.
+  Server manual di :5173/:8788/:54321 tidak disentuh.
+- Mock `scripts/mock-supabase.mjs` hanya meniru subset Auth/PostgREST/Auth
+  Admin API, **tidak memverifikasi signature JWT**, dan tidak boleh dipakai
+  sebagai backend production. `.dev.vars` hanya untuk lokal (dari
+  `.dev.vars.example`) dan tidak masuk Git.
+- Rute `/api/*` tak dikenal ditangkap `functions/api/[[path]].ts` dan
+  mengembalikan JSON 404, bukan fallback HTML.
+- `wrangler.jsonc` memakai compatibility date `2026-05-03`, tanggal terbaru
+  yang didukung workerd pada Wrangler 4.86.0.
+
+Yang hanya dimock: `SupabaseClient` (Auth, query, Auth Admin API) di unit test.
+Mock hanya untuk pengujian; implementasi final tetap memakai Supabase.
+
+Yang tidak dapat diuji tanpa Supabase: signup/login nyata, JWT asli dan
+`auth_time`/`amr` sungguhan, perilaku PostgREST/grant, Auth Admin API
+`deleteUser`, RLS dengan klaim JWT asli, backup/PITR.
+
+## 4. Evaluasi Supabase CLI local stack
+
+| Fitur | PGlite (`npm run check:db`) | Supabase CLI local stack |
+|---|---|---|
+| Migration SQL, constraint, trigger, index | Ya | Ya |
+| RLS + `auth.uid()` | Ya, tiruan `current_setting` | Ya, JWT asli |
+| Auth (signup/login/re-auth/recovery) | Tidak | Ya (GoTrue) |
+| PostgREST + grant seperti production | Tidak | Ya |
+| Auth Admin API (`deleteUser`) | Tidak | Ya |
+| Storage/Realtime/Edge Functions | Tidak | Ya |
+| Kecepatan/start | Detik, tanpa layanan | Puluhan detik–menit, beberapa kontainer |
+| Resource | Ringan (WASM) | Berat (RAM/disk; umumnya butuh Docker/Colima) |
+| Prasyarat | Node saja | Docker/kompatibel + Supabase CLI |
+
+Kesimpulan: local stack **belum diperlukan** untuk tahap sekarang. Gunakan
+PGlite + Vitest sampai proyek Supabase khusus pengujian tersedia atau ketika
+perlu memvalidasi Auth/PostgREST/Auth Admin API secara integrasi. Docker tidak
+diwajibkan; jika nanti dipakai, konsekuensinya konsumsi RAM/disk dan waktu
+start, dan alternatifnya adalah PGlite (SQL/RLS) + proyek cloud test (Auth/
+PostgREST) setelah disetujui.
+
+## 5. Risiko/limitasi saat ini
+
+- RLS PGlite memakai `auth.uid()` tiruan; belum membuktikan perilaku PostgREST.
+- Reautentikasi bergantung pada klaim `auth_time`/`amr`; klaim sebenarnya harus
+  diverifikasi di Supabase setelah kredensial tersedia.
+- Runtime lokal menjalankan Functions asli lewat Wrangler, tetapi Supabase-nya
+  mock (subset, tanpa verifikasi signature JWT); bukan bukti Auth/PostgREST/
+  Auth Admin API produksi.
+- Mock/`.dev.vars` hanya untuk lokal dan tidak ikut build produksi.
+- Tidak ada rate limiting pada endpoint baru; perlu ditambahkan sebelum rilis.

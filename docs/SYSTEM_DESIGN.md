@@ -1,0 +1,179 @@
+# HEMOSYS — System Design
+
+**Versi:** 1.0-draft
+
+## 1. Arsitektur Tingkat Tinggi
+
+```text
+Browser (React + Vite + TypeScript)
+        |
+        | HTTPS
+        v
+Cloudflare Pages / Workers API
+        |                         \
+        |                          \ TokenHarbor API
+        v                           \ (server-to-server only)
+Supabase Auth + PostgreSQL           LLM explanation
+        |
+        +-- profiles
+        +-- screening_sessions / answers / results
+        +-- TTD schedules / logs
+        +-- education content
+        +-- admin audit logs
+```
+
+Frontend tidak menyimpan secret TokenHarbor atau Supabase service-role key. Semua operasi sensitif dilakukan melalui API server-side dan/atau kebijakan Supabase RLS yang benar.
+
+## 2. Komponen
+
+### Frontend
+- Landing page dan halaman edukasi publik.
+- Auth dan consent flow.
+- Dashboard pengguna.
+- Wizard kuesioner 20 pertanyaan.
+- Halaman hasil dan riwayat.
+- Checklist TTD.
+- Dashboard admin.
+
+### Backend API
+- Validasi request dan session.
+- Otorisasi role.
+- Persistensi data.
+- Pemanggilan mesin aturan TypeScript.
+- Pemanggilan TokenHarbor untuk penjelasan.
+- Ekspor data admin.
+- Audit log.
+- Rate limiting dan penanganan error.
+
+### Rule engine
+- Fungsi murni/deterministik.
+- Tidak memanggil LLM.
+- Menghasilkan struktur temuan dan metadata.
+- Menyimpan versi aturan yang digunakan.
+
+### AI explanation service
+- Menerima hanya data temuan yang diperlukan.
+- Tidak menerima nama, email, alamat, atau identitas langsung.
+- Menghasilkan penjelasan dengan format terstruktur.
+- Output divalidasi sebelum disimpan/ditampilkan.
+- Tidak berwenang mengubah hasil rule engine.
+
+## 3. Alur Pengguna
+
+1. Pengunjung membuka landing page.
+2. Pengguna membaca penjelasan dan pemberitahuan privasi.
+3. Pengguna mendaftar dan menyelesaikan alur persetujuan yang ditetapkan.
+4. Pengguna masuk ke dashboard.
+5. Pengguna memulai kuesioner.
+6. Frontend memvalidasi format input; backend memvalidasi ulang.
+7. Backend menyimpan sesi dan jawaban.
+8. Rule engine menghitung temuan deterministik.
+9. Backend menyimpan hasil beserta `ruleset_version`.
+10. Backend dapat meminta LLM membuat penjelasan dari temuan terstruktur.
+11. Output AI divalidasi; jika gagal, gunakan teks fallback yang disetujui.
+12. Pengguna melihat hasil dan edukasi terkait.
+
+## 4. Alur Admin
+
+1. Admin login dengan akun yang memiliki role terotorisasi.
+2. Backend memverifikasi role dan izin untuk setiap endpoint.
+3. Dashboard mengambil data agregat dengan pagination/range tanggal.
+4. Detail responden hanya dapat diakses sesuai izin.
+5. Ekspor membutuhkan izin khusus, filter eksplisit, dan audit log.
+6. Data agregat menggunakan perlindungan terhadap kelompok kecil.
+
+## 5. Struktur Kode yang Disarankan
+
+```text
+src/
+  app/
+  components/
+  pages/
+    public/
+    auth/
+    user/
+    admin/
+  features/
+    screening/
+    ttd/
+    education/
+    profile/
+  lib/
+    supabase/
+    api/
+    validation/
+
+functions/
+  api/
+    screening/
+    ttd/
+    admin/
+    ai/
+
+server/
+  screening/
+    engine.ts
+    validators.ts
+    result_generator.ts
+    rules/
+      respondent_rules.ts
+      symptom_rules.ts
+      dietary_rules.ts
+      menstrual_ttd_rules.ts
+      hb_rules.ts
+  ai/
+    tokenharbor.ts
+    prompts.ts
+    output_schema.ts
+  security/
+    authorization.ts
+    rate_limit.ts
+    audit.ts
+```
+
+Sesuaikan struktur aktual dengan konvensi Cloudflare/Vite yang dipilih; jangan membuat dua implementasi mesin aturan yang berbeda.
+
+## 6. Prinsip API
+
+Contoh endpoint konseptual:
+- `POST /api/screenings` — membuat sesi dan menyimpan jawaban.
+- `GET /api/screenings` — daftar riwayat milik pengguna.
+- `GET /api/screenings/:id` — detail sesi milik pengguna.
+- `POST /api/screenings/:id/explanation` — meminta penjelasan AI bila belum tersedia.
+- `GET /api/ttd` — jadwal/log milik pengguna.
+- `POST /api/ttd/logs` — mencatat checklist.
+- `GET /api/admin/overview` — statistik admin.
+- `GET /api/admin/respondents` — daftar responden dengan pagination.
+- `GET /api/admin/screenings/:id` — detail jika berwenang.
+- `POST /api/admin/exports` — ekspor tercatat.
+
+Endpoint final wajib menggunakan autentikasi, validasi skema, otorisasi, dan rate limiting sesuai risiko.
+
+## 7. Keandalan dan Kegagalan
+
+- Database gagal: tampilkan pesan aman, jangan mengklaim data tersimpan.
+- AI timeout/429/5xx: tampilkan hasil aturan dan fallback.
+- AI output tidak valid: buang output AI, jangan mengubah hasil aturan.
+- Duplikasi submit: gunakan idempotency key atau strategi deduplikasi.
+- Jaringan terputus: jangan menampilkan status sukses sebelum server mengonfirmasi.
+- Simpan timestamp server dan zona waktu secara konsisten (UTC di database, lokal di UI).
+
+## 8. Kinerja
+
+- Query dengan indeks yang sesuai.
+- Pagination untuk tabel admin dan riwayat.
+- Hindari pemanggilan LLM berulang untuk hasil yang sama.
+- Simpan penjelasan AI setelah validasi; cache berdasarkan hasil dan versi prompt.
+- Terapkan rate limit per akun/IP sesuai kebijakan.
+- Uji 40 pengguna aktif bersamaan dengan campuran aktivitas: login, membuka edukasi, submit kuesioner, membaca hasil, mencatat TTD.
+
+## 9. Deployment
+
+- GitHub sebagai repositori.
+- Environment terpisah untuk development dan production.
+- Cloudflare Pages/Workers untuk frontend dan API.
+- Supabase project untuk database/auth.
+- TokenHarbor secret hanya pada environment server.
+- Migrasi database terkontrol.
+- Verifikasi paket gratis dan batas layanan sebelum rilis.
+- Domain gratis subdomain provider dapat digunakan untuk tahap awal; domain kustom opsional.

@@ -1,0 +1,389 @@
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { join, resolve, dirname } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import assert from 'node:assert/strict'
+import { createMockSupabase } from './mock-supabase.mjs'
+
+// Uji runtime lokal: Wrangler Pages dev (Functions asli) + mock Supabase.
+// Mock hanya mensimulasikan Auth/PostgREST/Auth Admin API; kode backend yang
+// diuji adalah implementasi sebenarnya. Hasil ini BUKAN bukti Supabase nyata.
+
+const root = resolve(dirname(fileURLToPath(import.meta.url)), '..')
+const dist = join(root, 'dist', 'index.html')
+if (!existsSync(dist)) {
+  console.error('dist/index.html tidak ada. Jalankan "npm run build" dulu.')
+  process.exit(1)
+}
+
+const USER_A = '00000000-0000-4000-8000-00000000000a'
+const USER_B = '00000000-0000-4000-8000-00000000000b'
+const USER_C = '00000000-0000-4000-8000-00000000000c'
+const USER_D = '00000000-0000-4000-8000-00000000000d'
+
+function base64Url(value) {
+  return Buffer.from(value).toString('base64url')
+}
+
+function token(sub, payload = {}) {
+  const header = base64Url(JSON.stringify({ alg: 'HS256', typ: 'JWT' }))
+  const body = base64Url(JSON.stringify({ sub, role: 'authenticated', ...payload }))
+  return `${header}.${body}.tanda-tangan-mock`
+}
+
+const nowSeconds = Math.floor(Date.now() / 1000)
+const tokens = {
+  aFresh: token(USER_A, { auth_time: nowSeconds }),
+  aStale: token(USER_A, { auth_time: nowSeconds - 3600 }),
+  aNoAuthTime: token(USER_A, { iat: nowSeconds }),
+  bFresh: token(USER_B, { auth_time: nowSeconds }),
+  cAdmin: token(USER_C, { auth_time: nowSeconds }),
+  dSuper: token(USER_D, { auth_time: nowSeconds }),
+}
+
+const mock = createMockSupabase()
+const mockUrl = await mock.listen(0)
+const port = 8799
+const base = `http://127.0.0.1:${port}`
+
+const wranglerBin = join(root, 'node_modules', 'wrangler', 'bin', 'wrangler.js')
+const wrangler = spawn(
+  process.execPath,
+  [
+    wranglerBin,
+    'pages',
+    'dev',
+    'dist',
+    '--ip',
+    '127.0.0.1',
+    '--port',
+    String(port),
+    '--binding',
+    `SUPABASE_URL=${mockUrl}`,
+    '--binding',
+    'SUPABASE_SERVICE_ROLE_KEY=local-mock-service-role-key',
+    '--log-level',
+    'warn',
+  ],
+  { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] },
+)
+
+let wranglerOutput = ''
+wrangler.stdout.on('data', (data) => {
+  wranglerOutput += data.toString()
+})
+wrangler.stderr.on('data', (data) => {
+  wranglerOutput += data.toString()
+})
+
+function stop() {
+  if (process.platform === 'win32') {
+    spawnSync('taskkill', ['/pid', String(wrangler.pid), '/T', '/F'], {
+      stdio: 'ignore',
+    })
+  } else {
+    wrangler.kill('SIGTERM')
+  }
+}
+
+async function waitForServer() {
+  for (let attempt = 0; attempt < 120; attempt += 1) {
+    if (wrangler.exitCode !== null) {
+      throw new Error(`Wrangler berhenti dini:\n${wranglerOutput}`)
+    }
+    try {
+      const response = await fetch(`${base}/`)
+      if (response.ok) return
+    } catch {
+      // belum siap
+    }
+    await new Promise((resolve) => setTimeout(resolve, 500))
+  }
+  throw new Error(`Wrangler tidak siap:\n${wranglerOutput}`)
+}
+
+async function call(path, { method = 'GET', token: bearer, body, rawBody } = {}) {
+  const headers = {}
+  if (bearer) headers.Authorization = `Bearer ${bearer}`
+  if (body !== undefined || rawBody !== undefined) {
+    headers['content-type'] = 'application/json'
+  }
+  const response = await fetch(`${base}${path}`, {
+    method,
+    headers,
+    body: rawBody ?? (body === undefined ? undefined : JSON.stringify(body)),
+  })
+  const text = await response.text()
+  let data
+  try {
+    data = JSON.parse(text)
+  } catch {
+    data = text
+  }
+  return { status: response.status, data, headers: response.headers }
+}
+
+const results = []
+async function test(name, fn) {
+  try {
+    await fn()
+    results.push({ name, ok: true })
+    console.log(`OK   ${name}`)
+  } catch (error) {
+    results.push({ name, ok: false, error })
+    console.error(`FAIL ${name}`)
+    console.error(`     ${error instanceof Error ? error.message : String(error)}`)
+  }
+}
+
+try {
+  await waitForServer()
+
+  await test('routing statis: GET / menyajikan frontend', async () => {
+    const response = await fetch(`${base}/`)
+    assert.equal(response.status, 200)
+    assert.match(await response.text(), /HEMOSYS/)
+  })
+
+  await test('account age-band tanpa token => 401', async () => {
+    const response = await call('/api/account/age-band')
+    assert.equal(response.status, 401)
+  })
+
+  await test('account age-band GET milik sendiri => 200', async () => {
+    const response = await call('/api/account/age-band', { token: tokens.aFresh })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.age_band, null)
+  })
+
+  await test('account age-band PUT nilai invalid => 400', async () => {
+    const response = await call('/api/account/age-band', {
+      method: 'PUT',
+      token: tokens.aFresh,
+      body: { age_band: 'balita' },
+    })
+    assert.equal(response.status, 400)
+  })
+
+  await test('account age-band PUT valid => 200 dan tersimpan', async () => {
+    const saved = await call('/api/account/age-band', {
+      method: 'PUT',
+      token: tokens.aFresh,
+      body: { age_band: '12_15' },
+    })
+    assert.equal(saved.status, 200)
+    assert.equal(saved.data.age_band, '12_15')
+    const read = await call('/api/account/age-band', { token: tokens.aFresh })
+    assert.equal(read.data.age_band, '12_15')
+  })
+
+  await test('account deletion GET milik sendiri => 200 kosong', async () => {
+    const response = await call('/api/account/deletion-request', {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.deepEqual(response.data.items, [])
+  })
+
+  await test('account deletion POST tanpa auth_time/amr => 403', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.aNoAuthTime,
+      body: { confirmation: 'HAPUS AKUN' },
+    })
+    assert.equal(response.status, 403)
+  })
+
+  await test('account deletion POST auth_time lama => 403', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.aStale,
+      body: { confirmation: 'HAPUS AKUN' },
+    })
+    assert.equal(response.status, 403)
+  })
+
+  await test('account deletion POST frasa salah => 400', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.aFresh,
+      body: { confirmation: 'hapus' },
+    })
+    assert.equal(response.status, 400)
+  })
+
+  let requestId
+  await test('account deletion POST valid => 202 pending + audit', async () => {
+    const auditBefore = mock.state.auditLogs.length
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.aFresh,
+      body: { confirmation: 'HAPUS AKUN', reason_code: 'privacy' },
+    })
+    assert.equal(response.status, 202)
+    assert.equal(response.data.request.status, 'pending')
+    assert.equal(mock.state.auditLogs.length, auditBefore + 1)
+    requestId = response.data.request.id
+  })
+
+  await test('account deletion POST duplikat pending => 409', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.aFresh,
+      body: { confirmation: 'HAPUS AKUN' },
+    })
+    assert.equal(response.status, 409)
+  })
+
+  await test('admin deletion list oleh admin biasa => 403', async () => {
+    const response = await call('/api/admin/deletion-requests', {
+      token: tokens.cAdmin,
+    })
+    assert.equal(response.status, 403)
+  })
+
+  await test('admin deletion list oleh super_admin => 200 + audit', async () => {
+    const auditBefore = mock.state.auditLogs.length
+    const response = await call('/api/admin/deletion-requests', {
+      token: tokens.dSuper,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.items.length, 1)
+    assert.equal(response.data.pagination.total, 1)
+    assert.equal(mock.state.auditLogs.length, auditBefore + 1)
+  })
+
+  await test('admin respondents tanpa token => 401', async () => {
+    const response = await call('/api/admin/respondents')
+    assert.equal(response.status, 401)
+  })
+
+  await test('admin respondents oleh super_admin => 200', async () => {
+    const response = await call('/api/admin/respondents', { token: tokens.dSuper })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.items.length, 1)
+  })
+
+  await test('admin screening detail ID invalid => 400 sebelum auth', async () => {
+    const response = await call('/api/admin/screenings/bukan-uuid')
+    assert.equal(response.status, 400)
+  })
+
+  await test('admin screening detail valid => 200', async () => {
+    const sessionId = mock.state.sessions[0].id
+    const response = await call(`/api/admin/screenings/${sessionId}`, {
+      token: tokens.dSuper,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.session.id, sessionId)
+    assert.deepEqual(response.data.answers, [])
+    assert.equal(response.data.result, null)
+  })
+
+  await test('admin deletion action invalid => 400 sebelum auth', async () => {
+    const response = await call(`/api/admin/deletion-requests/${requestId}`, {
+      method: 'POST',
+      token: tokens.dSuper,
+      body: { action: 'hapus-sekarang' },
+    })
+    assert.equal(response.status, 400)
+  })
+
+  await test('admin approve oleh admin biasa => 403 tanpa audit', async () => {
+    const auditBefore = mock.state.auditLogs.length
+    const response = await call(`/api/admin/deletion-requests/${requestId}`, {
+      method: 'POST',
+      token: tokens.cAdmin,
+      body: { action: 'approve' },
+    })
+    assert.equal(response.status, 403)
+    assert.equal(mock.state.auditLogs.length, auditBefore)
+  })
+
+  await test('admin approve oleh super_admin => 200 completed + deleteUser', async () => {
+    const auditBefore = mock.state.auditLogs.length
+    const response = await call(`/api/admin/deletion-requests/${requestId}`, {
+      method: 'POST',
+      token: tokens.dSuper,
+      body: { action: 'approve' },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.request.status, 'completed')
+    assert.equal(mock.state.auditLogs.length, auditBefore + 1)
+    assert.ok(mock.state.deletedUsers.has(USER_A))
+  })
+
+  await test('admin approve ulang => idempotent 200 completed', async () => {
+    const response = await call(`/api/admin/deletion-requests/${requestId}`, {
+      method: 'POST',
+      token: tokens.dSuper,
+      body: { action: 'approve' },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.request.status, 'completed')
+  })
+
+  await test('admin reconcile status completed => no-op 200', async () => {
+    const response = await call(`/api/admin/deletion-requests/${requestId}`, {
+      method: 'POST',
+      token: tokens.dSuper,
+      body: { action: 'reconcile' },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.request.status, 'completed')
+  })
+
+  await test('akun yang dihapus tidak bisa memakai token lama => 401', async () => {
+    const response = await call('/api/account/age-band', { token: tokens.aFresh })
+    assert.equal(response.status, 401)
+  })
+
+  let bRequestId
+  await test('cancel alur: pengguna B membuat lalu membatalkan => 200', async () => {
+    const created = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.bFresh,
+      body: { confirmation: 'HAPUS AKUN', reason_code: 'other' },
+    })
+    assert.equal(created.status, 202)
+    bRequestId = created.data.request.id
+
+    const cancelled = await call('/api/account/deletion-request', {
+      method: 'DELETE',
+      token: tokens.bFresh,
+    })
+    assert.equal(cancelled.status, 200)
+    assert.equal(cancelled.data.request.status, 'cancelled')
+  })
+
+  await test('body JSON rusak => 400', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'POST',
+      token: tokens.bFresh,
+      rawBody: '{',
+    })
+    assert.equal(response.status, 400)
+  })
+
+  await test('endpoint API tidak dikenal => 404', async () => {
+    const response = await call('/api/tidak-ada')
+    assert.equal(response.status, 404)
+  })
+
+  await test('cancel tanpa pending => 404', async () => {
+    const response = await call('/api/account/deletion-request', {
+      method: 'DELETE',
+      token: tokens.bFresh,
+    })
+    assert.equal(response.status, 404)
+    assert.ok(bRequestId)
+  })
+} finally {
+  stop()
+  await mock.close()
+}
+
+const failed = results.filter((result) => !result.ok)
+console.log('')
+console.log(`${results.length - failed.length}/${results.length} pemeriksaan runtime lulus`)
+if (failed.length > 0) process.exit(1)

@@ -1,0 +1,126 @@
+# HEMOSYS — Keputusan yang Masih Menunggu Persetujuan
+
+Dokumen ini mencatat keputusan yang sudah diambil dan hal yang **belum final**.
+Tidak ada aturan klinis, masa retensi, atau alur hukum baru yang ditetapkan di
+sini tanpa persetujuan pemilik program/peninjau berwenang.
+
+## 1. Age band — SUDAH DIPUTUSKAN (D), kebijakan akses BELUM
+
+Keputusan pemilik program: gunakan **age_band saja** (bukan tanggal/tahun
+lahir), nilai `under_12`, `12_15`, `16_17`, `18_plus`, disimpan di
+`public.profile_age_bands` dan hanya ditulis lewat backend.
+
+Implementasi (migrasi 0005 + endpoint `/api/account/age-band`):
+
+- Client hanya membaca miliknya; tidak ada insert/update/delete untuk client.
+- Nilai adalah **deklarasi mandiri**, bukan verifikasi usia/identitas.
+- Q1 kuesioner tetap dipertahankan sebagai usia konteks sesi; bukan pengganti
+  `age_band`.
+- Tidak ada pemblokiran fitur atau kewajiban consent wali berdasarkan band.
+- Tidak ada aturan klinis dari band.
+
+**Masih menunggu keputusan institusi:**
+
+| Kelompok | Status kelayakan akses |
+|---|---|
+| `under_12` | belum ditetapkan |
+| `12_15` | belum ditetapkan; kemungkinan terkait consent wali |
+| `16_17` | belum ditetapkan |
+| `18_plus` | belum ditetapkan |
+
+Juga belum ditetapkan: cara verifikasi (bila diperlukan), konsekuensi bila
+pengguna salah memilih band, dan kewajiban consent ulang saat band berubah.
+Jangan mengaktifkan gating sebelum keputusan ini.
+
+## 2. Penghapusan akun — SUDAH DIIMPLEMENTASIKAN (manual)
+
+Sesuai persetujuan:
+
+- Pengguna: ajukan (`POST`, butuh reautentikasi segar maksimal 10 menit via
+  `auth_time`/`amr` + frasa `HAPUS AKUN`), lihat status, batalkan.
+- Client tidak dapat insert/update/delete tabel; semua lewat backend.
+- Hanya `super_admin` yang dapat approve/reject/reconcile; self-review ditolak.
+- Audit ditulis sebelum operasi; audit gagal = operasi batal.
+- Idempotent: approve pada `completed` = no-op; `deleteUser` not-found =
+  sukses. Bila Auth sukses tetapi update status gagal → tetap `approved` +
+  `reconcile_required`; super_admin memakai `action: "reconcile"`.
+- `user_id`/`reviewed_by` FK `ON DELETE SET NULL`; tabel tidak menyimpan nama,
+  email, atau data kesehatan.
+- Tidak ada cron/auto-delete.
+
+**Masih menunggu keputusan/implementasi:**
+
+- Notifikasi email saat permintaan diajukan/disetujui (belum ada).
+- Apakah perlu masa tenggang yang dapat dibatalkan (saat ini tidak; eksekusi
+  terjadi saat approve).
+- Kebijakan retensi baris `account_deletion_requests` (rejected/cancelled/
+  completed) — lihat §3.
+- Dampak backup/PITR: salinan akun tetap ada sampai masa simpan provider
+  berakhir; perlu dijelaskan di notis privasi.
+
+## 3. Retensi dan backup — BELUM FINAL, tidak ada auto-delete
+
+Belum ada durasi final dan belum ada penghapusan otomatis. Opsi awal:
+
+| Data | Opsi retensi |
+|---|---|
+| Draft skrining terbengkalai | 30 hari |
+| Sesi submitted + hasil + penjelasan | 24 bulan atau sampai hapus akun |
+| Consent records | selama akun aktif + 12–24 bulan |
+| Age band | selama akun aktif (cascade) |
+| Permintaan penghapusan akun | 12–24 bulan setelah selesai/dibatalkan |
+| Audit log | 12–24 bulan |
+| Backup | ikuti setting provider; verifikasi periode & restore |
+
+Rancangan konfigurasi (belum dibuat/diaktifkan): tabel
+`retention_policies(kind text PK, retention_days integer, enabled boolean,
+approved_by uuid, approved_at timestamptz)` atau file konfigurasi server,
+dibaca oleh job cleanup manual terjadwal. **Jangan membuat cron/auto-delete**
+sampai kebijakan di atas disahkan.
+
+Dampak backup/PITR: penghapusan akun menghapus baris aktif, tetapi backup
+historis tetap memuat data sampai masa simpan berakhir. Restore dapat
+memunculkan kembali data yang sudah dihapus; prosedur restore harus
+memperhitungkan permintaan penghapusan yang sudah selesai.
+
+## 4. Constraint unik TTD harian — DIPERTAHANKAN sementara
+
+Keputusan: pertahankan `unique (user_id, logged_date)`.
+
+Konsekuensi bila satu pengguna memiliki lebih dari satu jadwal TTD:
+
+- Hanya boleh ada satu log per pengguna per tanggal; mencatat beberapa
+  jadwal/dosis pada hari yang sama akan gagal.
+- Jika program TTD berubah menjadi multi-dosis/hari, constraint harus diubah
+  (mis. `(user_id, schedule_id, logged_date)`) atau dilonggarkan.
+- Menghapus log lama membebaskan tanggal; unggahan ulang perlu idempotensi
+  di server.
+- Update status pada tanggal yang sama masih memungkinkan, tetapi tidak
+  menambah entri baru.
+
+Belum diubah; menunggu konfirmasi alur program TTD (frekuensi, jumlah jadwal,
+definisi “terlewat”).
+
+## 5. Verifikasi consent wali — DITUNDA
+
+Perlindungan saat ini: `consent_records` hanya ditulis server; client tidak
+dapat memalsukan consent/consent wali; `notice_version` divalidasi FK;
+`actor_type`, `consent_method`, `evidence_ref`, `age_band_at_consent` tersedia.
+
+Masih membutuhkan tinjauan institusi/hukum:
+
+- Definisi kelompok yang wajib consent wali dan bukti yang sah.
+- Alur verifikasi (mis. token/kanal, kedaluwarsa, penyimpanan kontak wali
+  minimal) dan retensinya.
+- Teks notis privasi final, termasuk penggunaan AI dan backup/PITR.
+- Penanganan consent saat band berubah atau pengguna hampir dewasa.
+
+Jangan mengaktifkan verifikasi wali atau memblokir fitur sebelum keputusan ini.
+
+## 6. Validasi Supabase Cloud — BELUM
+
+Seluruh pengujian saat ini lokal: PGlite (migration + RLS dengan `auth.uid()`
+tiruan) dan Vitest (mock `SupabaseClient`). Auth nyata, JWT, PostgREST/grant,
+Auth Admin API, dan perilaku reautentikasi **belum diuji** di Supabase.
+Checklist ada di `docs/DATABASE_SETUP.md` §9 dan evaluasi local stack di
+`docs/ENVIRONMENTS.md`.

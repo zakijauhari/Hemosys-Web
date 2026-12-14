@@ -1,0 +1,5 @@
+# Contoh variabel runtime lokal (Wrangler Pages Functions).
+# Salin ke .dev.vars untuk pengujian manual; .dev.vars tidak masuk Git.
+# Nilai di bawah hanya untuk mock lokal — jangan pakai kredensial production.
+SUPABASE_URL=http://127.0.0.1:54321
+SUPABASE_SERVICE_ROLE_KEY=local-mock-service-role-key
