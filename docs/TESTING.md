@@ -159,10 +159,23 @@ Detail arsitektur/port ada di `docs/ENVIRONMENTS.md`.
   diganggu.
 - Integrasi browser: Vite di `127.0.0.1:5173` mem-proxy `/api` ke Wrangler
   `:8788`; GET/PUT age band dan 404 API diuji dari origin frontend. Error
-  console yang tersisa hanya status HTTP yang memang diharapkan dan favicon
-  404.
+  console yang tersisa hanya status HTTP yang memang diharapkan.
 - Batas: mock tidak memverifikasi signature JWT dan hanya subset Auth/
   PostgREST/Auth Admin API. Hasil lokal **bukan** bukti Supabase produksi.
+
+### 7c. Frontend shell (Stage 4.1)
+
+- Route `/`, `/login`, `/register`, `/dashboard`, `/profile`, `/education`, dan
+  route 404 diuji langsung dari Vite pada viewport desktop (1280x900) dan
+  mobile (390x844). Semua tampil dengan judul halaman dan heading utama;
+  tidak ada overflow horizontal, error console, atau request Supabase/API.
+- Menu navigasi publik dan aplikasi dapat dibuka/ditutup pada viewport mobile.
+  Form login/registrasi dinonaktifkan dan tidak mengirim data. Skip link,
+  label input, serta heading utama tersedia.
+- Build produksi yang disajikan Wrangler di `:8788` juga mengembalikan
+  `200` untuk semua route langsung di atas (Pages SPA fallback berfungsi).
+- Batas: ini hanya verifikasi shell. Auth, kuesioner, data pengguna, dan alur
+  skrining belum diuji karena belum diimplementasikan.
 
 ## 8. Regression dan Release Gate
 

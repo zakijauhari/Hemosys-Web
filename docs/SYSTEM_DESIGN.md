@@ -35,6 +35,15 @@ Frontend tidak menyimpan secret TokenHarbor atau Supabase service-role key. Semu
 - Checklist TTD.
 - Dashboard admin.
 
+### Struktur frontend aktual (Stage 4.1)
+- `src/app/` — router, konfigurasi navigasi, dan shell aplikasi.
+- `src/components/layout/` — header/footer publik, header aplikasi, skip link, dan scroll restoration.
+- `src/components/ui/` — komponen presentasional kecil (tombol, kartu, badge, form field, ikon).
+- `src/pages/` — halaman untuk setiap route.
+- `src/hooks/`, `src/lib/`, `src/styles/` — hook, util, dan design token.
+
+Route publik: `/`, `/login`, `/register`. Route aplikasi: `/dashboard`, `/profile`, `/education`. Route `*` menampilkan halaman 404. Login, registrasi, dan area pengguna masih berupa placeholder; autentikasi, kuesioner, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
+
 ### Backend API
 - Validasi request dan session.
 - Otorisasi role.
