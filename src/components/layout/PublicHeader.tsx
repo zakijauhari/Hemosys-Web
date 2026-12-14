@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { publicNavigation } from '../../app/navigation'
+import { useAuth } from '../../features/auth/auth-context'
 import { useMobileMenu } from '../../hooks/useMobileMenu'
 import { buttonStyles } from '../ui/Button'
 import { Container } from '../ui/Container'
@@ -9,6 +10,7 @@ import { NavLinks } from './NavLinks'
 
 export function PublicHeader() {
   const { open, toggle, close } = useMobileMenu()
+  const { status } = useAuth()
 
   return (
     <header className="sticky top-0 z-40 border-b border-line/80 bg-surface/90 backdrop-blur">
@@ -27,15 +29,23 @@ export function PublicHeader() {
         </nav>
 
         <div className="hidden items-center gap-2 lg:flex">
-          <Link
-            to="/login"
-            className={buttonStyles({ variant: 'ghost', size: 'sm' })}
-          >
-            Masuk
-          </Link>
-          <Link to="/register" className={buttonStyles({ size: 'sm' })}>
-            Daftar
-          </Link>
+          {status === 'authenticated' ? (
+            <Link to="/dashboard" className={buttonStyles({ size: 'sm' })}>
+              Dashboard
+            </Link>
+          ) : status === 'unauthenticated' ? (
+            <>
+              <Link
+                to="/login"
+                className={buttonStyles({ variant: 'ghost', size: 'sm' })}
+              >
+                Masuk
+              </Link>
+              <Link to="/register" className={buttonStyles({ size: 'sm' })}>
+                Daftar
+              </Link>
+            </>
+          ) : null}
         </div>
 
         <button
@@ -67,23 +77,35 @@ export function PublicHeader() {
             />
           </nav>
           <div className="flex flex-col gap-2 border-t border-line pt-4">
-            <Link
-              to="/login"
-              onClick={close}
-              className={buttonStyles({
-                variant: 'secondary',
-                className: 'w-full',
-              })}
-            >
-              Masuk
-            </Link>
-            <Link
-              to="/register"
-              onClick={close}
-              className={buttonStyles({ className: 'w-full' })}
-            >
-              Daftar
-            </Link>
+            {status === 'authenticated' ? (
+              <Link
+                to="/dashboard"
+                onClick={close}
+                className={buttonStyles({ className: 'w-full' })}
+              >
+                Dashboard
+              </Link>
+            ) : status === 'unauthenticated' ? (
+              <>
+                <Link
+                  to="/login"
+                  onClick={close}
+                  className={buttonStyles({
+                    variant: 'secondary',
+                    className: 'w-full',
+                  })}
+                >
+                  Masuk
+                </Link>
+                <Link
+                  to="/register"
+                  onClick={close}
+                  className={buttonStyles({ className: 'w-full' })}
+                >
+                  Daftar
+                </Link>
+              </>
+            ) : null}
           </div>
         </Container>
       </div>

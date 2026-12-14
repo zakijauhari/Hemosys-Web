@@ -33,6 +33,15 @@ Arsitektur akses admin: **server-only**. RLS tidak memberikan admin/super_admin 
 
 Verifikasi token: `requireUser`/`requireAdmin` memanggil `auth.getUser(token)` sehingga signature/validitas token diverifikasi oleh Supabase Auth, bukan hanya decode payload. Klaim `auth_time`/`amr` baru dibaca setelah verifikasi itu berhasil. Mock lokal (`scripts/mock-supabase.mjs`) hanya men-decode payload tanpa verifikasi signature; hasil `test:runtime` **bukan** bukti autentikasi produksi.
 
+Frontend auth (Stage 4.2):
+- Browser hanya memakai `VITE_SUPABASE_ANON_KEY`; service-role key tidak boleh masuk bundle.
+- Session dikelola Supabase SDK melalui storage klien dan dipulihkan dengan `getSession` + `onAuthStateChange`. Aplikasi tidak menulis/membaca token sendiri, tidak men-decode JWT sebagai bukti login, dan tidak menyimpan password.
+- `ProtectedRoute`/`PublicOnlyRoute` hanya mengatur UX dan mencegah render konten protected sebelum sesi selesai diperiksa. Otorisasi data tetap wajib di RLS/backend; route guard tidak boleh dianggap sebagai kontrol akses.
+- Redirect setelah login hanya menerima path aplikasi yang diizinkan (`/dashboard`, `/profile`, `/education`) dan menolak URL eksternal/protocol-relative.
+- Pesan login gagal bersifat generik agar tidak mengungkap apakah email terdaftar. Error mentah, token, dan detail jaringan tidak ditampilkan atau dicatat.
+- Logout memakai `supabase.auth.signOut()`. Jika gagal, state lokal tidak boleh seolah-olah sudah keluar.
+- Batas yang belum terverifikasi: pengiriman/kedaluwarsa email konfirmasi, refresh token/expiry nyata, rate limiting Auth, dan konfigurasi produksi Supabase. Mock tidak mengirim email dan tidak memverifikasi signature.
+
 Otorisasi tambahan:
 - Tulis `profile_age_bands` hanya lewat backend; client hanya membaca miliknya. Nilai adalah deklarasi mandiri, bukan verifikasi.
 - Persetujuan/penolakan/rekonsiliasi `account_deletion_requests` hanya `super_admin` (`requireSuperAdmin` + `withSuperAdminAudit`). Admin tidak boleh meninjau permintaannya sendiri.
@@ -44,6 +53,7 @@ Otorisasi tambahan:
 - TokenHarbor API key dan Supabase service-role key hanya di server secret store.
 - Jangan commit `.env`.
 - Sediakan `.env.example` tanpa nilai rahasia.
+- `.env.local` untuk frontend dan `.dev.vars` untuk Functions lokal di-ignore Git. Jangan membangun artefak production dengan `.env.local` yang menunjuk mock/localhost.
 - `.dev.vars` (runtime Functions lokal) di-ignore Git; `.dev.vars.example` hanya berisi nilai mock.
 - Rotasi secret jika terpapar.
 - Jangan menulis token, password, atau data sensitif ke log.

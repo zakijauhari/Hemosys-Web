@@ -22,16 +22,57 @@ const ROLES = {
   [USER_D]: 'super_admin',
 }
 
+// Kredensial lokal eksplisit untuk pengujian UI. Mock tidak pernah membuat
+// sesi otomatis; pengguna tetap harus login melalui formulir.
+const MOCK_PASSWORD = 'Uji12345!'
+
+const ALLOWED_ORIGINS = new Set([
+  'http://127.0.0.1:5173',
+  'http://localhost:5173',
+  'http://127.0.0.1:8788',
+  'http://localhost:8788',
+])
+
 function nowIso() {
   return new Date().toISOString()
 }
 
+function tokenFor(user, expiresAt) {
+  const header = Buffer.from(
+    JSON.stringify({ alg: 'none', typ: 'JWT' }),
+  ).toString('base64url')
+  const payload = Buffer.from(
+    JSON.stringify({
+      aud: 'authenticated',
+      email: user.email,
+      exp: expiresAt,
+      role: 'authenticated',
+      sub: user.id,
+    }),
+  ).toString('base64url')
+  return `${header}.${payload}.mock-signature`
+}
+
 export function createMockSupabase() {
+  const createdAt = nowIso()
   const state = {
     ageBands: new Map(),
     deletionRequests: [],
     auditLogs: [],
     deletedUsers: new Set(),
+    authUsers: new Map(
+      [USER_A, USER_B, USER_C, USER_D].map((id) => [
+        id,
+        {
+          id,
+          email: EMAILS[id],
+          password: MOCK_PASSWORD,
+          displayName: `Pengguna ${id.slice(-1)}`,
+          emailConfirmedAt: createdAt,
+          createdAt,
+        },
+      ]),
+    ),
     profiles: new Map(
       [USER_A, USER_B, USER_C, USER_D].map((id) => [
         id,
@@ -61,6 +102,65 @@ export function createMockSupabase() {
     } catch {
       return null
     }
+  }
+
+  function publicUser(user) {
+    const now = nowIso()
+    return {
+      id: user.id,
+      aud: 'authenticated',
+      role: 'authenticated',
+      email: user.email,
+      email_confirmed_at: user.emailConfirmedAt,
+      phone: '',
+      confirmed_at: user.emailConfirmedAt,
+      last_sign_in_at: now,
+      app_metadata: { provider: 'email', providers: ['email'] },
+      user_metadata: { display_name: user.displayName },
+      identities: [
+        {
+          id: user.id,
+          user_id: user.id,
+          identity_data: {
+            email: user.email,
+            email_verified: true,
+            phone_verified: false,
+            sub: user.id,
+          },
+          provider: 'email',
+          last_sign_in_at: now,
+          created_at: user.createdAt,
+          updated_at: now,
+        },
+      ],
+      created_at: user.createdAt,
+      updated_at: now,
+    }
+  }
+
+  function sessionFor(user) {
+    const expiresAt = Math.floor(Date.now() / 1000) + 3600
+    return {
+      access_token: tokenFor(user, expiresAt),
+      token_type: 'bearer',
+      expires_in: 3600,
+      expires_at: expiresAt,
+      refresh_token: `mock-refresh-${user.id}`,
+      user: publicUser(user),
+    }
+  }
+
+  function findUserByEmail(email) {
+    const normalized = String(email ?? '').trim().toLowerCase()
+    return [...state.authUsers.values()].find(
+      (user) => user.email.toLowerCase() === normalized,
+    )
+  }
+
+  function findUserByRefreshToken(token) {
+    const prefix = 'mock-refresh-'
+    if (typeof token !== 'string' || !token.startsWith(prefix)) return null
+    return state.authUsers.get(token.slice(prefix.length)) ?? null
   }
 
   function json(res, status, body, headers = {}) {
@@ -135,23 +235,105 @@ export function createMockSupabase() {
   }
 
   async function handleAuth(req, res, url) {
+    const body = req.method === 'POST' ? await readBody(req) : undefined
+
     if (req.method === 'GET' && url.pathname === '/auth/v1/user') {
       const sub = tokenSubject(req)
-      if (!sub || !EMAILS[sub] || state.deletedUsers.has(sub)) {
-        return json(res, 401, { code: 401, msg: 'invalid JWT' })
+      const user = sub ? state.authUsers.get(sub) : undefined
+      if (!sub || !user || state.deletedUsers.has(sub)) {
+        return json(res, 401, {
+          code: 401,
+          error_code: 'bad_jwt',
+          msg: 'invalid JWT',
+        })
       }
-      return json(res, 200, {
-        id: sub,
-        aud: 'authenticated',
-        role: 'authenticated',
-        email: EMAILS[sub],
+      return json(res, 200, publicUser(user))
+    }
+
+    if (req.method === 'POST' && url.pathname === '/auth/v1/token') {
+      const grantType = url.searchParams.get('grant_type')
+
+      if (grantType === 'password') {
+        const user = findUserByEmail(body?.email)
+        if (!user || user.password !== body?.password || state.deletedUsers.has(user.id)) {
+          return json(res, 400, {
+            code: 400,
+            error_code: 'invalid_credentials',
+            msg: 'Invalid login credentials',
+          })
+        }
+        if (!user.emailConfirmedAt) {
+          return json(res, 400, {
+            code: 400,
+            error_code: 'email_not_confirmed',
+            msg: 'Email not confirmed',
+          })
+        }
+        return json(res, 200, sessionFor(user))
+      }
+
+      if (grantType === 'refresh_token') {
+        const user = findUserByRefreshToken(body?.refresh_token)
+        if (!user || state.deletedUsers.has(user.id)) {
+          return json(res, 400, {
+            code: 400,
+            error_code: 'refresh_token_not_found',
+            msg: 'Invalid Refresh Token',
+          })
+        }
+        return json(res, 200, sessionFor(user))
+      }
+    }
+
+    if (req.method === 'POST' && url.pathname === '/auth/v1/signup') {
+      const email = String(body?.email ?? '').trim().toLowerCase()
+      const password = String(body?.password ?? '')
+      if (findUserByEmail(email)) {
+        return json(res, 400, {
+          code: 400,
+          error_code: 'user_already_exists',
+          msg: 'User already registered',
+        })
+      }
+      if (!email || password.length < 8) {
+        return json(res, 400, {
+          code: 400,
+          error_code: 'weak_password',
+          msg: 'Password should be at least 8 characters',
+        })
+      }
+
+      const displayName = String(body?.data?.display_name ?? email.split('@')[0])
+        .trim()
+        .slice(0, 80)
+      const user = {
+        id: crypto.randomUUID(),
+        email,
+        password,
+        displayName: displayName || email.split('@')[0],
+        emailConfirmedAt: null,
+        createdAt: nowIso(),
+      }
+      state.authUsers.set(user.id, user)
+      state.profiles.set(user.id, {
+        id: user.id,
+        display_name: user.displayName,
+        age_years: null,
       })
+      // Mock mengaktifkan konfirmasi email agar alur form bisa diuji tanpa
+      // mengirim email sungguhan. Unit test mencakup kedua kemungkinan respons.
+      return json(res, 200, publicUser(user))
+    }
+
+    if (req.method === 'POST' && url.pathname === '/auth/v1/logout') {
+      return json(res, 204, undefined)
     }
 
     const deleteMatch = url.pathname.match(/^\/auth\/v1\/admin\/users\/([^/]+)$/)
     if (req.method === 'DELETE' && deleteMatch) {
       const id = decodeURIComponent(deleteMatch[1])
       state.deletedUsers.add(id)
+      state.authUsers.delete(id)
       state.profiles.delete(id)
       state.sessions = state.sessions.filter((session) => session.user_id !== id)
       for (const request of state.deletionRequests) {
@@ -297,6 +479,27 @@ export function createMockSupabase() {
 
   const server = createServer(async (req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1')
+    const origin = req.headers.origin
+    if (origin && ALLOWED_ORIGINS.has(origin)) {
+      res.setHeader('access-control-allow-origin', origin)
+      res.setHeader('vary', 'Origin')
+    }
+    res.setHeader(
+      'access-control-allow-headers',
+      'accept, authorization, apikey, content-type, x-client-info, x-supabase-api-version',
+    )
+    res.setHeader(
+      'access-control-allow-methods',
+      'GET, POST, PATCH, DELETE, OPTIONS',
+    )
+    res.setHeader('access-control-expose-headers', 'content-range')
+
+    if (req.method === 'OPTIONS') {
+      res.writeHead(204)
+      res.end()
+      return
+    }
+
     try {
       if (url.pathname.startsWith('/auth/v1/')) return await handleAuth(req, res, url)
       if (url.pathname.startsWith('/rest/v1/')) return await handleRest(req, res, url)

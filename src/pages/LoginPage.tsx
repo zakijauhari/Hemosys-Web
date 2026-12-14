@@ -1,14 +1,82 @@
-import { Link } from 'react-router-dom'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import { FormField } from '../components/ui/FormField'
 import { ArrowLeftIcon } from '../components/ui/Icons'
+import { AuthAlert } from '../features/auth/AuthAlert'
+import { useAuth } from '../features/auth/auth-context'
+import { PasswordField } from '../features/auth/PasswordField'
+import { getSafeReturnPath } from '../features/auth/redirect'
+import {
+  hasErrors,
+  normalizeEmail,
+  validateLogin,
+  type LoginErrors,
+  type LoginValues,
+} from '../features/auth/validation'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
+const initialValues: LoginValues = {
+  email: '',
+  password: '',
+}
+
 export function LoginPage() {
-  useDocumentTitle('Masuk — HEMOSYS')
+  useDocumentTitle('Masuk - HEMOSYS')
+
+  const { signIn } = useAuth()
+  const navigate = useNavigate()
+  const location = useLocation()
+  const returnTo = getSafeReturnPath(location.state)
+  const [values, setValues] = useState<LoginValues>(initialValues)
+  const [errors, setErrors] = useState<LoginErrors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+
+  const handleChange =
+    (field: keyof LoginValues) => (event: ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.value
+      setValues((current) => ({ ...current, [field]: value }))
+      setErrors((current) =>
+        current[field] ? { ...current, [field]: undefined } : current,
+      )
+      setFormError(null)
+    }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (submittingRef.current) return
+
+    setFormError(null)
+    const nextErrors = validateLogin(values)
+    setErrors(nextErrors)
+
+    if (hasErrors(nextErrors)) {
+      setFormError('Periksa kembali isian yang ditandai.')
+      return
+    }
+
+    submittingRef.current = true
+    setSubmitting(true)
+
+    const result = await signIn({
+      email: normalizeEmail(values.email),
+      password: values.password,
+    })
+
+    if (!result.ok) {
+      setFormError(result.message)
+      submittingRef.current = false
+      setSubmitting(false)
+      return
+    }
+
+    navigate(returnTo ?? '/dashboard', { replace: true })
+  }
 
   return (
     <Container className="py-12 sm:py-16">
@@ -22,45 +90,63 @@ export function LoginPage() {
         </Link>
 
         <Card className="p-6 sm:p-8">
-          <Badge tone="warning">Pratinjau</Badge>
+          <Badge tone="brand">Akun</Badge>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
             Masuk ke HEMOSYS
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Autentikasi belum diaktifkan pada tahap ini. Formulir di bawah hanya
-            memperlihatkan gaya antarmuka dan tidak mengirim data ke mana pun.
+            Gunakan email dan kata sandi akunmu untuk melanjutkan ke ruang
+            pengguna.
           </p>
+
+          {returnTo ? (
+            <AuthAlert tone="info" className="mt-5">
+              Silakan masuk untuk melanjutkan ke halaman yang kamu tuju.
+            </AuthAlert>
+          ) : null}
+
+          {formError ? (
+            <AuthAlert className="mt-5">{formError}</AuthAlert>
+          ) : null}
 
           <form
-            className="mt-6 space-y-4"
-            onSubmit={(event) => event.preventDefault()}
+            noValidate
+            onSubmit={handleSubmit}
+            aria-busy={submitting}
+            className="mt-6"
           >
-            <FormField
-              id="login-email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              placeholder="nama@contoh.com"
-              hint="Kolom dinonaktifkan pada pratinjau."
-              disabled
-            />
-            <FormField
-              id="login-password"
-              label="Kata sandi"
-              type="password"
-              autoComplete="current-password"
-              placeholder="Masukkan kata sandi"
-              disabled
-            />
-            <Button type="submit" className="w-full" disabled>
-              Masuk
-            </Button>
+            <fieldset disabled={submitting} className="space-y-4">
+              <FormField
+                id="login-email"
+                label="Email"
+                type="email"
+                autoComplete="email"
+                autoCapitalize="none"
+                spellCheck={false}
+                placeholder="nama@contoh.com"
+                value={values.email}
+                error={errors.email}
+                onChange={handleChange('email')}
+              />
+              <PasswordField
+                id="login-password"
+                label="Kata sandi"
+                autoComplete="current-password"
+                placeholder="Masukkan kata sandi"
+                value={values.password}
+                error={errors.password}
+                onChange={handleChange('password')}
+              />
+              <Button
+                type="submit"
+                className="w-full"
+                disabled={submitting}
+                aria-busy={submitting}
+              >
+                {submitting ? 'Memproses...' : 'Masuk'}
+              </Button>
+            </fieldset>
           </form>
-
-          <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-xs leading-relaxed text-muted">
-            Jangan memasukkan email atau kata sandi asli. Formulir akan aktif
-            setelah autentikasi diimplementasikan.
-          </p>
 
           <div className="mt-6 border-t border-line pt-5 text-sm text-muted">
             Belum punya akun?{' '}
@@ -68,7 +154,7 @@ export function LoginPage() {
               to="/register"
               className="font-semibold text-brand-700 underline-offset-4 hover:underline"
             >
-              Lihat halaman registrasi
+              Buat akun
             </Link>
           </div>
         </Card>

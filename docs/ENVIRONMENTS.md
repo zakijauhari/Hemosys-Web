@@ -6,10 +6,10 @@ Status: development lokal. **Tidak ada Supabase Cloud yang dibuat/dihubungkan.**
 
 | Aspek | Development | Testing | Production |
 |---|---|---|---|
-| Frontend | Vite dev server lokal | Vitest (Node) + build Vite | Cloudflare Pages |
+| Frontend | Vite dev server lokal + Supabase SDK | Vitest (Node + jsdom untuk auth UI) + build Vite | Cloudflare Pages |
 | API | Pages Functions lokal (`wrangler pages dev`) atau tidak dijalankan | Unit test Functions (Vitest, client dimock) | Cloudflare Pages Functions |
 | Database | PGlite in-memory (migration + RLS) | PGlite (database kosong setiap run) | Supabase PostgreSQL |
-| Auth | Stub `auth.uid()` di PGlite; tidak ada Auth nyata | Mock `getUser`/role | Supabase Auth |
+| Auth | Mock GoTrue subset di `:54321`; bukan Auth nyata | Mock auth service + subset GoTrue | Supabase Auth |
 | AI | Tidak dipanggil | Contract test dengan response mock | TokenHarbor dari backend |
 | Secret | `.dev.vars` lokal (tidak di-commit) | Dummy string | Cloudflare secret store |
 | Data | Sintetis saja | Sintetis saja | Data responden nyata (setelah persetujuan) |
@@ -49,13 +49,25 @@ Konfigurasi per environment disimpan di secret store masing-masing:
 
 ```bash
 npm install
-cp .env.example .env.local      # isi VITE_* bila ingin dev server; secret server tidak perlu
-npm run dev                     # frontend
+cp .env.example .env.local      # isi VITE_* lokal; secret server tidak perlu
+npm run runtime:mock            # mock Supabase + Auth subset di :54321
+npm run dev                     # frontend :5173
 npm run check:db                # migration 0001–0005 dari database kosong + RLS (PGlite)
-npm test                        # unit test (Vitest, Supabase client dimock)
+npm test                        # unit/integration test (Vitest)
 npm run typecheck               # TS strict frontend + Functions
 npm run build                   # typecheck + build produksi
 ```
+
+Untuk frontend auth lokal, `.env.local` berisi nilai mock:
+
+```dotenv
+VITE_SUPABASE_URL=http://127.0.0.1:54321
+VITE_SUPABASE_ANON_KEY=local-mock-anon-key
+```
+
+File itu di-ignore Git. Jangan memakai `.env.local` tersebut untuk build yang
+akan dipublikasikan, karena URL mock akan tertanam di bundle. Build production
+harus memakai environment Supabase yang sebenarnya.
 
 Yang benar-benar diuji lokal:
 
@@ -89,6 +101,13 @@ npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
   Admin API, **tidak memverifikasi signature JWT**, dan tidak boleh dipakai
   sebagai backend production. `.dev.vars` hanya untuk lokal (dari
   `.dev.vars.example`) dan tidak masuk Git.
+- Mock Auth mendukung password grant, signup (tanpa session, untuk menguji
+  tampilan konfirmasi email), refresh, logout, dan CORS terbatas pada origin
+  loopback `:5173`/`:8788`. Mock **tidak mengirim email** dan tidak menyediakan
+  endpoint konfirmasi. Akun seed
+  `uji-a@contoh.test` sampai `uji-d@contoh.test` memakai password dummy lokal
+  `Uji12345!`; hanya untuk mock, bukan kredensial nyata. Akun hasil signup tidak
+  dapat dipakai login karena status email belum dikonfirmasi.
 - Rute `/api/*` tak dikenal ditangkap `functions/api/[[path]].ts` dan
   mengembalikan JSON 404, bukan fallback HTML.
 - `wrangler.jsonc` memakai compatibility date `2026-05-03`, tanggal terbaru
@@ -97,9 +116,11 @@ npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
 Yang hanya dimock: `SupabaseClient` (Auth, query, Auth Admin API) di unit test.
 Mock hanya untuk pengujian; implementasi final tetap memakai Supabase.
 
-Yang tidak dapat diuji tanpa Supabase: signup/login nyata, JWT asli dan
-`auth_time`/`amr` sungguhan, perilaku PostgREST/grant, Auth Admin API
-`deleteUser`, RLS dengan klaim JWT asli, backup/PITR.
+Yang tidak dapat diuji tanpa Supabase: login/signup terhadap GoTrue nyata,
+pengiriman dan expiry email konfirmasi, refresh token/expiry sesi nyata,
+rate limiting Auth, JWT asli dan `auth_time`/`amr` sungguhan, perilaku
+PostgREST/grant, Auth Admin API `deleteUser`, RLS dengan klaim JWT asli,
+backup/PITR.
 
 ## 4. Evaluasi Supabase CLI local stack
 
@@ -131,4 +152,8 @@ PostgREST) setelah disetujui.
   mock (subset, tanpa verifikasi signature JWT); bukan bukti Auth/PostgREST/
   Auth Admin API produksi.
 - Mock/`.dev.vars` hanya untuk lokal dan tidak ikut build produksi.
+- Mock Auth tidak memverifikasi signature, tidak mengirim email konfirmasi,
+  dan belum membuktikan perilaku GoTrue produksi.
+- `.env.local` yang menunjuk mock dapat tertanam bila build dijalankan di mesin
+  lokal; verifikasi environment sebelum build/deploy.
 - Tidak ada rate limiting pada endpoint baru; perlu ditambahkan sebelum rilis.

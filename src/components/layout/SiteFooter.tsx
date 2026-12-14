@@ -1,15 +1,27 @@
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../features/auth/auth-context'
 import { Container } from '../ui/Container'
 import { Logo } from '../ui/Logo'
 
-const footerLinks = [
+const publicFooterLinks = [
   { to: '/', label: 'Beranda' },
   { to: '/education', label: 'Edukasi' },
   { to: '/login', label: 'Masuk' },
   { to: '/register', label: 'Daftar' },
 ]
 
+const appFooterLinks = [
+  { to: '/', label: 'Beranda' },
+  { to: '/dashboard', label: 'Dashboard' },
+  { to: '/education', label: 'Edukasi' },
+  { to: '/profile', label: 'Profil' },
+]
+
 export function SiteFooter() {
+  const { status } = useAuth()
+  const footerLinks =
+    status === 'authenticated' ? appFooterLinks : publicFooterLinks
+
   return (
     <footer className="border-t border-brand-900 bg-brand-950 text-white/75">
       <Container className="grid gap-8 py-10 md:grid-cols-[1.2fr_1fr]">

@@ -21,7 +21,7 @@ export function DashboardPage() {
       <PageHeader
         eyebrow="Ruang pengguna"
         title="Dashboard"
-        description="Ringkasan aktivitas, riwayat skrining, dan catatan TTD akan tampil di sini setelah autentikasi dan fitur pengguna aktif."
+        description="Ringkasan aktivitas, riwayat skrining, dan catatan TTD akan tampil di sini setelah fitur pengguna aktif."
         badge={<Badge tone="warning">Pratinjau</Badge>}
         actions={
           <Link
@@ -98,7 +98,8 @@ export function DashboardPage() {
           </span>
           <h2 className="mt-4 text-lg font-bold text-ink">Profil</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Kelola data akun dan preferensi setelah autentikasi aktif.
+            Kelola data akun dan preferensi akan tersedia pada tahap
+            berikutnya.
           </p>
           <Link
             to="/profile"
@@ -113,8 +114,9 @@ export function DashboardPage() {
       <div className="mt-6 rounded-card border border-amber-200 bg-amber-50 p-5">
         <Badge tone="warning">Catatan pratinjau</Badge>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-amber-950/80">
-          Dashboard ini belum memuat data pengguna. Tidak ada angka, kategori,
-          atau interpretasi Hb yang dibuat untuk mengisi tampilan.
+          Dashboard ini belum memuat data skrining atau kesehatan pengguna.
+          Tidak ada angka, kategori, atau interpretasi Hb yang dibuat untuk
+          mengisi tampilan.
         </p>
       </div>
     </Container>

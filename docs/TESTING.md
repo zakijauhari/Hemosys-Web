@@ -9,11 +9,11 @@ Memastikan aplikasi berfungsi, aturan deterministik, output AI terkendali, data 
 ## 2. Functional Testing
 
 ### Auth
-- Registrasi dan login valid.
-- Password reset.
-- Session expiry/logout.
-- Consent flow tersimpan dengan versi notice.
-- Pengguna belum memenuhi persyaratan consent tidak dapat mengakses fitur yang mensyaratkannya.
+- Stage 4.2 sudah diuji di kode lokal: registrasi, login, logout, restore sesi saat reload, listener auth, loading state tanpa flash, validasi form, error aman, protected/public-only route, safe internal redirect, dan cleanup subscription.
+- Registrasi mengirim `display_name` sebagai metadata; konfirmasi email tanpa session menampilkan instruksi, bukan menganggap pengguna login.
+- Logout gagal mempertahankan sesi dan menampilkan error; logout sukses mengarahkan ke login.
+- Belum diimplementasikan/diuji: password reset, delivery dan expiry email konfirmasi nyata, session expiry/refresh nyata, reautentikasi, dan consent flow.
+- Consent flow harus tersimpan dengan versi notice; pengguna yang belum memenuhi persyaratan consent tidak boleh mengakses fitur yang mensyaratkannya.
 - Age band: deklarasi `under_12`/`12_15`/`16_17`/`18_plus` tersimpan lewat backend; client tidak dapat menulis langsung; tidak ada pemblokiran fitur sebelum kebijakan disetujui.
 - Penghapusan akun: pengajuan butuh reautentikasi segar + frasa `HAPUS AKUN`; satu permintaan pending; pembatalan berfungsi; tidak ada auto-delete.
 
@@ -170,12 +170,50 @@ Detail arsitektur/port ada di `docs/ENVIRONMENTS.md`.
   mobile (390x844). Semua tampil dengan judul halaman dan heading utama;
   tidak ada overflow horizontal, error console, atau request Supabase/API.
 - Menu navigasi publik dan aplikasi dapat dibuka/ditutup pada viewport mobile.
-  Form login/registrasi dinonaktifkan dan tidak mengirim data. Skip link,
-  label input, serta heading utama tersedia.
+  Pada Stage 4.1 form login/registrasi masih dinonaktifkan; kondisi itu sudah
+  digantikan implementasi auth Stage 4.2. Skip link, label input, serta heading
+  utama tersedia.
 - Build produksi yang disajikan Wrangler di `:8788` juga mengembalikan
   `200` untuk semua route langsung di atas (Pages SPA fallback berfungsi).
-- Batas: ini hanya verifikasi shell. Auth, kuesioner, data pengguna, dan alur
-  skrining belum diuji karena belum diimplementasikan.
+- Batas: bagian ini hanya verifikasi shell Stage 4.1. Auth diuji terpisah pada
+  Stage 4.2; kuesioner, data skrining, hasil, dan TTD belum diimplementasikan.
+
+### 7d. Frontend auth (Stage 4.2)
+
+Implementasi yang diuji:
+
+- `src/features/auth/`: validasi form, error mapping aman, safe redirect,
+  Supabase Auth service, provider, protected/public-only guard, loading screen,
+  password field, dan UI login/register/logout.
+- Komponen DOM test memakai `@testing-library/react` + `jsdom`; service auth
+  dimock untuk unit/integration. `npm test` mencakup 79 test (9 file), termasuk
+  29 test auth: validasi, redirect berbahaya, error generik, kontrak service
+  `display_name`, restore sesi, race listener/getSession, cleanup subscription,
+  redirect protected, public-only, email confirmation, dan logout gagal/sukses.
+- `npm run typecheck`, `npm run check:db`, dan `npm run test:runtime` (27/27)
+  tetap lulus setelah perubahan.
+- Browser lokal (Vite `:5173` + mock `:54321`): redirect protected tanpa sesi,
+  login akun seed, session bertahan setelah reload, logout, registrasi tanpa
+  session menampilkan instruksi konfirmasi, login akun belum terkonfirmasi
+  menampilkan pesan `email_not_confirmed`, profil membaca nama/email dari sesi,
+  menu/logout mobile, dan public header menampilkan Dashboard. Tidak ada
+  overflow horizontal atau error/warning console tak terduga; satu error
+  network 400 di DevTools adalah respons login yang memang diuji gagal.
+- Build production (`dist`) disajikan Wrangler `:8788`: route langsung `/`,
+  `/login`, `/register`, `/dashboard`, `/profile`, `/education`, dan 404
+  mengembalikan `200` (SPA fallback); login dan persistence sesi berfungsi
+  terhadap mock lokal. Build memakai `.env.local` mock, jadi artefak ini
+  **bukan** artefak siap deploy.
+
+Batas:
+
+- Mock Auth tidak memverifikasi signature, tidak mengirim email, tidak
+  menyediakan endpoint konfirmasi, dan tidak menguji expiry/refresh token nyata
+  atau rate limiting GoTrue.
+- Password reset, reautentikasi, consent/age-band, dan seluruh fitur data
+  pengguna belum diimplementasikan.
+- Satu peringatan build: chunk JS sekitar 510 kB (146 kB gzip) karena SDK
+  Supabase; belum dioptimalkan dengan code splitting.
 
 ## 8. Regression dan Release Gate
 

@@ -1,0 +1,147 @@
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { AuthSession } from '@supabase/supabase-js'
+import {
+  getSignInErrorMessage,
+  getSignOutErrorMessage,
+  getSignUpErrorMessage,
+} from './auth-errors'
+import { AuthContext } from './auth-context'
+import {
+  readInitialSession,
+  requestSignIn,
+  requestSignOut,
+  requestSignUp,
+  watchAuthState,
+} from './auth-service'
+import type {
+  AuthState,
+  SignInInput,
+  SignInResult,
+  SignOutResult,
+  SignUpInput,
+  SignUpResult,
+} from './auth-types'
+
+const initialState: AuthState = {
+  status: 'loading',
+  session: null,
+  user: null,
+}
+
+function stateFromSession(session: AuthSession | null): AuthState {
+  return session
+    ? { status: 'authenticated', session, user: session.user }
+    : { status: 'unauthenticated', session: null, user: null }
+}
+
+export function AuthProvider({ children }: { children: ReactNode }) {
+  const [state, setState] = useState<AuthState>(initialState)
+  const isMounted = useRef(false)
+
+  useEffect(() => {
+    isMounted.current = true
+    let cancelled = false
+    let initialSettled = false
+    let pendingSession: AuthSession | null | undefined
+
+    const applySession = (session: AuthSession | null) => {
+      if (cancelled) return
+      setState(stateFromSession(session))
+    }
+
+    const unsubscribe = watchAuthState((session) => {
+      if (cancelled) return
+      // The listener can fire before getSession resolves. Keep the newest
+      // event so a sign-in during startup is not overwritten by stale storage.
+      if (!initialSettled) {
+        pendingSession = session
+        return
+      }
+      applySession(session)
+    })
+
+    void readInitialSession()
+      .then((session) => {
+        if (cancelled) return
+        initialSettled = true
+        applySession(pendingSession !== undefined ? pendingSession : session)
+      })
+      .catch(() => {
+        if (cancelled) return
+        initialSettled = true
+        applySession(pendingSession ?? null)
+      })
+
+    return () => {
+      cancelled = true
+      isMounted.current = false
+      unsubscribe()
+    }
+  }, [])
+
+  const signIn = useCallback(async (input: SignInInput): Promise<SignInResult> => {
+    try {
+      const { session, error } = await requestSignIn(input)
+      if (error || !session) {
+        return { ok: false, message: getSignInErrorMessage(error) }
+      }
+
+      if (isMounted.current) {
+        setState(stateFromSession(session))
+      }
+      return { ok: true }
+    } catch (error) {
+      return { ok: false, message: getSignInErrorMessage(error) }
+    }
+  }, [])
+
+  const signUp = useCallback(async (input: SignUpInput): Promise<SignUpResult> => {
+    try {
+      const { session, error } = await requestSignUp(input)
+      if (error) {
+        return { ok: false, message: getSignUpErrorMessage(error) }
+      }
+
+      if (session) {
+        if (isMounted.current) {
+          setState(stateFromSession(session))
+        }
+        return { ok: true, requiresEmailConfirmation: false }
+      }
+
+      return { ok: true, requiresEmailConfirmation: true }
+    } catch (error) {
+      return { ok: false, message: getSignUpErrorMessage(error) }
+    }
+  }, [])
+
+  const signOut = useCallback(async (): Promise<SignOutResult> => {
+    try {
+      const { error } = await requestSignOut()
+      if (error) {
+        return { ok: false, message: getSignOutErrorMessage() }
+      }
+
+      if (isMounted.current) {
+        setState(stateFromSession(null))
+      }
+      return { ok: true }
+    } catch {
+      return { ok: false, message: getSignOutErrorMessage() }
+    }
+  }, [])
+
+  const value = useMemo(
+    () => ({ ...state, signIn, signUp, signOut }),
+    [state, signIn, signUp, signOut],
+  )
+
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
+}

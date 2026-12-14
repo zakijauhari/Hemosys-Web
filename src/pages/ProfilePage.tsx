@@ -3,23 +3,26 @@ import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import { ShieldCheckIcon, UserIcon } from '../components/ui/Icons'
 import { PageHeader } from '../components/ui/PageHeader'
+import { useAuth } from '../features/auth/auth-context'
+import { getUserDisplayName } from '../features/auth/auth-user'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
-
-const profileRows = [
-  { label: 'Nama tampilan', value: 'Belum tersedia' },
-  { label: 'Email', value: 'Belum tersedia' },
-  { label: 'Kelompok usia', value: 'Belum tersedia' },
-]
 
 export function ProfilePage() {
   useDocumentTitle('Profil — HEMOSYS')
+
+  const { user } = useAuth()
+  const profileRows = [
+    { label: 'Nama tampilan', value: getUserDisplayName(user) },
+    { label: 'Email', value: user?.email || 'Belum tersedia' },
+    { label: 'Kelompok usia', value: 'Belum tersedia' },
+  ]
 
   return (
     <Container className="py-10 sm:py-14">
       <PageHeader
         eyebrow="Akun"
         title="Profil"
-        description="Data profil akan terhubung ke akun setelah autentikasi diimplementasikan. Halaman ini tidak menampilkan identitas pengguna."
+        description="Data akun berasal dari sesi aktif. Perubahan profil dan kelompok usia belum tersedia pada tahap ini."
         badge={<Badge tone="warning">Pratinjau</Badge>}
       />
 
@@ -31,12 +34,11 @@ export function ProfilePage() {
             </span>
             <div>
               <h2 className="text-xl font-bold text-ink">
-                Profil belum terhubung
+                Profil akun terhubung
               </h2>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Perubahan nama, email, dan kelompok usia memerlukan sesi
-                autentikasi yang valid. Belum ada data yang dapat diubah di
-                pratinjau ini.
+                Nama dan email dibaca dari akun yang sedang masuk. Belum ada
+                data yang dapat diubah di halaman ini.
               </p>
             </div>
           </div>
@@ -48,7 +50,7 @@ export function ProfilePage() {
                 className="flex flex-col gap-1 px-4 py-3 text-sm sm:flex-row sm:items-center sm:justify-between"
               >
                 <dt className="font-medium text-ink">{row.label}</dt>
-                <dd className="text-muted">{row.value}</dd>
+                <dd className="break-all text-muted">{row.value}</dd>
               </div>
             ))}
           </dl>
@@ -68,7 +70,7 @@ export function ProfilePage() {
           </h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Pengaturan akun, persetujuan, dan permintaan penghapusan data akan
-            ditampilkan setelah autentikasi serta alur privasi disetujui.
+            ditampilkan setelah alur privasi disetujui.
           </p>
           <Badge tone="warning" className="mt-4">
             Belum aktif

@@ -35,14 +35,17 @@ Frontend tidak menyimpan secret TokenHarbor atau Supabase service-role key. Semu
 - Checklist TTD.
 - Dashboard admin.
 
-### Struktur frontend aktual (Stage 4.1)
+### Struktur frontend aktual (Stage 4.1–4.2)
 - `src/app/` — router, konfigurasi navigasi, dan shell aplikasi.
 - `src/components/layout/` — header/footer publik, header aplikasi, skip link, dan scroll restoration.
 - `src/components/ui/` — komponen presentasional kecil (tombol, kartu, badge, form field, ikon).
+- `src/features/auth/` — Supabase Auth service, provider, session state, guard, validasi, dan error mapping.
 - `src/pages/` — halaman untuk setiap route.
 - `src/hooks/`, `src/lib/`, `src/styles/` — hook, util, dan design token.
 
-Route publik: `/`, `/login`, `/register`. Route aplikasi: `/dashboard`, `/profile`, `/education`. Route `*` menampilkan halaman 404. Login, registrasi, dan area pengguna masih berupa placeholder; autentikasi, kuesioner, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
+Route publik: `/` dan halaman 404. `/login` dan `/register` adalah public-only (pengguna authenticated dialihkan ke dashboard). Route aplikasi protected: `/dashboard`, `/profile`, `/education`.
+
+Stage 4.2 mengimplementasikan registrasi, login, logout, session restoration, auth listener, validasi form, error aman, loading guard, serta redirect internal terbatas. Route guard adalah kontrol UX, bukan otorisasi data; RLS dan backend tetap menjadi batas keamanan. Mock Supabase lokal menyediakan subset GoTrue untuk pengujian, bukan Auth produksi. Consent/age-band, kuesioner, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
 
 ### Backend API
 - Validasi request dan session.

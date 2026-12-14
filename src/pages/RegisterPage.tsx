@@ -1,14 +1,93 @@
-import { Link } from 'react-router-dom'
+import { useRef, useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import { FormField } from '../components/ui/FormField'
-import { ArrowLeftIcon } from '../components/ui/Icons'
+import { ArrowLeftIcon, MailCheckIcon } from '../components/ui/Icons'
+import { AuthAlert } from '../features/auth/AuthAlert'
+import { useAuth } from '../features/auth/auth-context'
+import { PasswordField } from '../features/auth/PasswordField'
+import {
+  hasErrors,
+  normalizeEmail,
+  validateRegister,
+  type RegisterErrors,
+  type RegisterValues,
+} from '../features/auth/validation'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
+const initialValues: RegisterValues = {
+  displayName: '',
+  email: '',
+  password: '',
+  confirmPassword: '',
+}
+
 export function RegisterPage() {
-  useDocumentTitle('Daftar — HEMOSYS')
+  useDocumentTitle('Daftar - HEMOSYS')
+
+  const { signUp } = useAuth()
+  const navigate = useNavigate()
+  const [values, setValues] = useState<RegisterValues>(initialValues)
+  const [errors, setErrors] = useState<RegisterErrors>({})
+  const [formError, setFormError] = useState<string | null>(null)
+  const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
+  const [submitting, setSubmitting] = useState(false)
+  const submittingRef = useRef(false)
+
+  const handleChange =
+    (field: keyof RegisterValues) => (event: ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.value
+      setValues((current) => ({ ...current, [field]: value }))
+      setErrors((current) =>
+        current[field] ? { ...current, [field]: undefined } : current,
+      )
+      setFormError(null)
+    }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    if (submittingRef.current) return
+
+    setFormError(null)
+    const nextErrors = validateRegister(values)
+    setErrors(nextErrors)
+
+    if (hasErrors(nextErrors)) {
+      setFormError('Periksa kembali isian yang ditandai.')
+      return
+    }
+
+    const email = normalizeEmail(values.email)
+    submittingRef.current = true
+    setSubmitting(true)
+
+    const result = await signUp({
+      displayName: values.displayName.trim(),
+      email,
+      password: values.password,
+    })
+
+    if (!result.ok) {
+      setFormError(result.message)
+      submittingRef.current = false
+      setSubmitting(false)
+      return
+    }
+
+    if (result.requiresEmailConfirmation) {
+      setValues(initialValues)
+      setErrors({})
+      setConfirmationEmail(email)
+      submittingRef.current = false
+      setSubmitting(false)
+      return
+    }
+
+    navigate('/dashboard', { replace: true })
+  }
 
   return (
     <Container className="py-12 sm:py-16">
@@ -22,63 +101,124 @@ export function RegisterPage() {
         </Link>
 
         <Card className="p-6 sm:p-8">
-          <Badge tone="warning">Pratinjau</Badge>
-          <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
-            Buat akun HEMOSYS
-          </h1>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Registrasi dan alur persetujuan belum aktif. Alur untuk pengguna di
-            bawah umur masih menunggu tinjauan kebijakan dan hukum.
-          </p>
+          {confirmationEmail ? (
+            <div>
+              <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">
+                <MailCheckIcon className="h-6 w-6" />
+              </span>
+              <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
+                Periksa email kamu
+              </h1>
+              <p className="mt-3 text-sm leading-relaxed text-muted">
+                Kami mengirim tautan konfirmasi ke{' '}
+                <strong className="break-all font-semibold text-ink">
+                  {confirmationEmail}
+                </strong>
+                . Buka tautan tersebut sebelum masuk ke HEMOSYS.
+              </p>
+              <AuthAlert tone="info" className="mt-5">
+                Jika email belum muncul, periksa folder spam atau promosi.
+                Tautan konfirmasi hanya berlaku sesuai pengaturan proyek
+                Supabase.
+              </AuthAlert>
+              <Link
+                to="/login"
+                className="mt-6 inline-flex h-11 w-full items-center justify-center rounded-full bg-brand-700 px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
+              >
+                Ke halaman masuk
+              </Link>
+            </div>
+          ) : (
+            <div>
+              <Badge tone="brand">Akun baru</Badge>
+              <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
+                Buat akun HEMOSYS
+              </h1>
+              <p className="mt-2 text-sm leading-relaxed text-muted">
+                Daftar dengan email aktif. Data akun hanya dipakai untuk
+                mengakses fitur HEMOSYS.
+              </p>
 
-          <form
-            className="mt-6 space-y-4"
-            onSubmit={(event) => event.preventDefault()}
-          >
-            <FormField
-              id="register-name"
-              label="Nama panggilan"
-              type="text"
-              autoComplete="nickname"
-              placeholder="Nama yang ingin ditampilkan"
-              disabled
-            />
-            <FormField
-              id="register-email"
-              label="Email"
-              type="email"
-              autoComplete="email"
-              placeholder="nama@contoh.com"
-              disabled
-            />
-            <FormField
-              id="register-password"
-              label="Kata sandi"
-              type="password"
-              autoComplete="new-password"
-              placeholder="Buat kata sandi"
-              hint="Kolom dinonaktifkan pada pratinjau."
-              disabled
-            />
-            <Button type="submit" className="w-full" disabled>
-              Daftar
-            </Button>
-          </form>
+              {formError ? (
+                <AuthAlert className="mt-5">{formError}</AuthAlert>
+              ) : null}
 
-          <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-xs leading-relaxed text-muted">
-            Jangan memasukkan data pribadi asli. Persetujuan orang tua/wali dan
-            pemberitahuan privasi akan ditambahkan sebelum registrasi dibuka.
-          </p>
+              <form
+                noValidate
+                onSubmit={handleSubmit}
+                aria-busy={submitting}
+                className="mt-6"
+              >
+                <fieldset disabled={submitting} className="space-y-4">
+                  <FormField
+                    id="register-name"
+                    label="Nama lengkap"
+                    type="text"
+                    autoComplete="name"
+                    placeholder="Nama lengkap"
+                    maxLength={80}
+                    value={values.displayName}
+                    error={errors.displayName}
+                    onChange={handleChange('displayName')}
+                  />
+                  <FormField
+                    id="register-email"
+                    label="Email"
+                    type="email"
+                    autoComplete="email"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="nama@contoh.com"
+                    value={values.email}
+                    error={errors.email}
+                    onChange={handleChange('email')}
+                  />
+                  <PasswordField
+                    id="register-password"
+                    label="Kata sandi"
+                    autoComplete="new-password"
+                    placeholder="Buat kata sandi"
+                    hint="Minimal 8 karakter."
+                    value={values.password}
+                    error={errors.password}
+                    onChange={handleChange('password')}
+                  />
+                  <PasswordField
+                    id="register-password-confirmation"
+                    label="Konfirmasi kata sandi"
+                    autoComplete="new-password"
+                    placeholder="Ulangi kata sandi"
+                    value={values.confirmPassword}
+                    error={errors.confirmPassword}
+                    onChange={handleChange('confirmPassword')}
+                  />
+                  <Button
+                    type="submit"
+                    className="w-full"
+                    disabled={submitting}
+                    aria-busy={submitting}
+                  >
+                    {submitting ? 'Memproses...' : 'Daftar'}
+                  </Button>
+                </fieldset>
+              </form>
 
-          <div className="mt-6 border-t border-line pt-5 text-sm text-muted">
-            Sudah punya akun?{' '}
-            <Link
-              to="/login"
-              className="font-semibold text-brand-700 underline-offset-4 hover:underline"
-            >
-              Lihat halaman masuk
-            </Link>
-          </div>
+              <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-xs leading-relaxed text-muted">
+                Catatan: alur persetujuan pengguna di bawah umur belum aktif.
+                Pendaftaran ini belum disiapkan untuk peluncuran publik.
+              </p>
+
+              <div className="mt-6 border-t border-line pt-5 text-sm text-muted">
+                Sudah punya akun?{' '}
+                <Link
+                  to="/login"
+                  className="font-semibold text-brand-700 underline-offset-4 hover:underline"
+                >
+                  Masuk
+                </Link>
+              </div>
+            </div>
+          )}
         </Card>
       </div>
     </Container>

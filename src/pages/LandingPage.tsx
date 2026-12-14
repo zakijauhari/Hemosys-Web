@@ -78,7 +78,8 @@ export function LandingPage() {
               </Link>
             </div>
             <p className="mt-4 text-xs leading-relaxed text-muted">
-              Pratinjau antarmuka: pendaftaran, masuk, dan skrining belum aktif.
+              Pendaftaran dan masuk sudah tersedia. Skrining dan fitur data
+              pengguna masih dalam pengembangan.
             </p>
 
             <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
@@ -298,8 +299,8 @@ export function LandingPage() {
                   Siap mengenal HEMOSYS lebih dekat?
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
-                  Mulai dari halaman pratinjau. Pendaftaran dan skrining akan
-                  diaktifkan pada tahap berikutnya.
+                  Buat akun untuk mulai. Skrining dan fitur data pengguna masih
+                  dalam pengembangan.
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
