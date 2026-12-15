@@ -1,6 +1,7 @@
+import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { Badge } from '../components/ui/Badge'
-import { Button } from '../components/ui/Button'
+import { Button, buttonStyles } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import {
@@ -11,17 +12,72 @@ import {
   UserIcon,
 } from '../components/ui/Icons'
 import { PageHeader } from '../components/ui/PageHeader'
+import { useAuth } from '../features/auth/auth-context'
+import { getUserDisplayName } from '../features/auth/auth-user'
+import {
+  listScreenings,
+  ScreeningApiError,
+  type ScreeningSessionSummary,
+} from '../features/screening/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+
+interface ScreeningSummary {
+  total: number
+  latest: ScreeningSessionSummary | null
+}
+
+function formatDateTime(value: string | null): string {
+  if (!value) return 'Belum tersedia'
+  const date = new Date(value)
+  if (Number.isNaN(date.getTime())) return value
+  return new Intl.DateTimeFormat('id-ID', {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  }).format(date)
+}
 
 export function DashboardPage() {
   useDocumentTitle('Dashboard — HEMOSYS')
+
+  const { user, session } = useAuth()
+  const token = session?.access_token
+  const displayName = getUserDisplayName(user)
+
+  const [summary, setSummary] = useState<ScreeningSummary | null>(null)
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState<string | null>(null)
+
+  const load = useCallback(async () => {
+    if (!token) return
+    setLoading(true)
+    setError(null)
+    try {
+      const response = await listScreenings(token, 1, 1)
+      setSummary({
+        total: response.pagination.total,
+        latest: response.items[0] ?? null,
+      })
+    } catch (loadError) {
+      setError(
+        loadError instanceof ScreeningApiError
+          ? loadError.message
+          : 'Gagal memuat aktivitas skrining.',
+      )
+    } finally {
+      setLoading(false)
+    }
+  }, [token])
+
+  useEffect(() => {
+    void load()
+  }, [load])
 
   return (
     <Container className="py-10 sm:py-14">
       <PageHeader
         eyebrow="Ruang pengguna"
         title="Dashboard"
-        description="Ringkasan aktivitas, riwayat skrining, dan catatan TTD akan tampil di sini setelah fitur pengguna aktif."
+        description={`Selamat datang, ${displayName}. Kelola skrining dan data akunmu dari satu tempat.`}
         badge={<Badge tone="warning">Pratinjau</Badge>}
         actions={
           <Link
@@ -39,25 +95,87 @@ export function DashboardPage() {
           <div className="flex items-start justify-between gap-4">
             <div>
               <Badge tone="neutral">Skrining</Badge>
-              <h2 className="mt-4 text-xl font-bold text-ink">
-                Belum ada sesi skrining
-              </h2>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
-                Kuesioner awal belum dihubungkan pada tahap ini. Tidak ada data
-                contoh atau hasil klinis yang ditampilkan di halaman pratinjau.
-              </p>
+              {loading ? (
+                <p role="status" className="mt-4 text-sm text-muted">
+                  Memuat aktivitas skrining...
+                </p>
+              ) : error ? (
+                <div className="mt-4">
+                  <p role="alert" className="text-sm font-semibold text-red-800">
+                    {error}
+                  </p>
+                  <Button
+                    className="mt-3"
+                    variant="secondary"
+                    onClick={() => void load()}
+                  >
+                    Coba muat ulang
+                  </Button>
+                </div>
+              ) : summary && summary.latest ? (
+                <>
+                  <h2 className="mt-4 text-xl font-bold text-ink">
+                    Skrining terakhir
+                  </h2>
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {formatDateTime(
+                      summary.latest.submitted_at ?? summary.latest.created_at,
+                    )}
+                  </p>
+                  <p className="mt-1 text-sm leading-relaxed text-muted">
+                    {summary.total} catatan tersimpan di akunmu. HEMOSYS tidak
+                    menampilkan skor atau interpretasi.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <h2 className="mt-4 text-xl font-bold text-ink">
+                    Belum ada sesi skrining
+                  </h2>
+                  <p className="mt-2 max-w-xl text-sm leading-relaxed text-muted">
+                    Isi kuesioner awal untuk meninjau jawabanmu. Jawaban
+                    disimpan ke akunmu setelah peninjauan selesai; tidak ada
+                    hasil klinis yang ditampilkan.
+                  </p>
+                </>
+              )}
             </div>
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
               <ClipboardCheckIcon className="h-5 w-5" />
             </span>
           </div>
-          <Button className="mt-6" disabled>
-            Mulai skrining
-            <ArrowRightIcon className="h-4 w-4" />
-          </Button>
-          <p className="mt-2 text-xs leading-relaxed text-muted">
-            Tombol dinonaktifkan sampai alur skrining tersedia.
+
+          <div className="mt-6 flex flex-wrap items-center gap-4">
+            <Link to="/screening" className={buttonStyles()}>
+              Mulai skrining
+              <ArrowRightIcon className="h-4 w-4" />
+            </Link>
+            <Link
+              to="/screening/history"
+              className="inline-flex items-center gap-2 rounded-md text-sm font-semibold text-brand-700 hover:text-brand-800"
+            >
+              Lihat riwayat skrining
+              <ArrowRightIcon className="h-4 w-4" />
+            </Link>
+          </div>
+        </Card>
+
+        <Card className="p-6">
+          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+            <UserIcon className="h-5 w-5" />
+          </span>
+          <h2 className="mt-4 text-lg font-bold text-ink">Profil</h2>
+          <p className="mt-2 text-sm leading-relaxed text-muted">
+            Lihat data akun, deklarasikan kelompok usia, dan kelola permintaan
+            penghapusan akun.
           </p>
+          <Link
+            to="/profile"
+            className="mt-4 inline-flex items-center gap-2 rounded-md text-sm font-semibold text-brand-700 hover:text-brand-800"
+          >
+            Lihat profil
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
         </Card>
 
         <Card className="p-6">
@@ -91,32 +209,14 @@ export function DashboardPage() {
             Dalam pengembangan
           </Badge>
         </Card>
-
-        <Card className="p-6">
-          <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
-            <UserIcon className="h-5 w-5" />
-          </span>
-          <h2 className="mt-4 text-lg font-bold text-ink">Profil</h2>
-          <p className="mt-2 text-sm leading-relaxed text-muted">
-            Kelola data akun dan preferensi akan tersedia pada tahap
-            berikutnya.
-          </p>
-          <Link
-            to="/profile"
-            className="mt-4 inline-flex items-center gap-2 rounded-md text-sm font-semibold text-brand-700 hover:text-brand-800"
-          >
-            Lihat profil
-            <ArrowRightIcon className="h-4 w-4" />
-          </Link>
-        </Card>
       </div>
 
       <div className="mt-6 rounded-card border border-amber-200 bg-amber-50 p-5">
-        <Badge tone="warning">Catatan pratinjau</Badge>
+        <Badge tone="warning">Batas pratinjau</Badge>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-amber-950/80">
-          Dashboard ini belum memuat data skrining atau kesehatan pengguna.
-          Tidak ada angka, kategori, atau interpretasi Hb yang dibuat untuk
-          mengisi tampilan.
+          HEMOSYS tidak menampilkan skor, kategori risiko, atau interpretasi Hb.
+          Catatan skrining hanya berisi jawaban yang kamu kirim. Hasil
+          pemeriksaan tetap memerlukan tenaga kesehatan.
         </p>
       </div>
     </Container>

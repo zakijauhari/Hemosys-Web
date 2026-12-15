@@ -35,17 +35,35 @@ Frontend tidak menyimpan secret TokenHarbor atau Supabase service-role key. Semu
 - Checklist TTD.
 - Dashboard admin.
 
-### Struktur frontend aktual (Stage 4.1–4.2)
+### Struktur frontend aktual (Stage 4.1–4.5)
 - `src/app/` — router, konfigurasi navigasi, dan shell aplikasi.
 - `src/components/layout/` — header/footer publik, header aplikasi, skip link, dan scroll restoration.
 - `src/components/ui/` — komponen presentasional kecil (tombol, kartu, badge, form field, ikon).
 - `src/features/auth/` — Supabase Auth service, provider, session state, guard, validasi, dan error mapping.
+- `src/features/screening/` — kontrak data terpusat (katalog pertanyaan + validasi + mapping baris DB), API client, model jawaban, dan ringkasan jawaban.
+- `src/features/account/` — API client akun (age band + permintaan penghapusan akun) yang memanggil endpoint `/api/account/*` dengan token sesi.
 - `src/pages/` — halaman untuk setiap route.
 - `src/hooks/`, `src/lib/`, `src/styles/` — hook, util, dan design token.
 
-Route publik: `/` dan halaman 404. `/login` dan `/register` adalah public-only (pengguna authenticated dialihkan ke dashboard). Route aplikasi protected: `/dashboard`, `/profile`, `/education`.
+Route publik: `/` dan halaman 404. `/login` dan `/register` adalah public-only (pengguna authenticated dialihkan ke dashboard). Route aplikasi protected: `/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, `/screening/history/:id`.
 
-Stage 4.2 mengimplementasikan registrasi, login, logout, session restoration, auth listener, validasi form, error aman, loading guard, serta redirect internal terbatas. Route guard adalah kontrol UX, bukan otorisasi data; RLS dan backend tetap menjadi batas keamanan. Mock Supabase lokal menyediakan subset GoTrue untuk pengujian, bukan Auth produksi. Consent/age-band, kuesioner, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
+Stage 4.2 mengimplementasikan registrasi, login, logout, session restoration, auth listener, validasi form, error aman, loading guard, serta redirect internal terbatas. Route guard adalah kontrol UX, bukan otorisasi data; RLS dan backend tetap menjadi batas keamanan. Mock Supabase lokal menyediakan subset GoTrue untuk pengujian, bukan Auth produksi. Consent/age-band, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
+
+Stage 4.3 mengimplementasikan wizard kuesioner 20 pertanyaan sebagai alur lokal terproteksi di `/screening`: enam langkah (bagian A–E ditambah tinjauan), progres yang berubah per langkah, validasi format di klien, Q1–Q18 wajib dan Q19–Q20 opsional (boleh diisi sebagian), navigasi yang tidak melewati bagian yang belum lengkap, fokus otomatis ke pertanyaan yang belum dijawab, dan halaman tinjauan dengan tombol Ubah. Jawaban hanya hidup dalam state komponen selama sesi; tidak ada penyimpanan browser (localStorage/sessionStorage) dan belum ada skoring/interpretasi.
+
+Stage 4.4 mengintegrasikan kuesioner dengan backend dan database tanpa Supabase Cloud:
+- Kontrak satu sumber (`src/features/screening/questionnaire.ts`) dipakai frontend dan Cloudflare Functions (validasi, kode jawaban, mapping ke baris `screening_answers`) sehingga tidak ada dua definisi validasi.
+- `POST /api/screenings` memverifikasi `requireUser`, memvalidasi seluruh payload di server (Q1–Q18 wajib, Q19–Q20 opsional/parsial, key tidak dikenal ditolak, `user_id` dari klien ditolak), lalu memanggil RPC `private.submit_screening` (migrasi `0006`) untuk menyimpan sesi `submitted` + jawaban secara atomik dan idempoten per `client_request_id`.
+- `GET /api/screenings` (pagination, hanya milik sendiri) dan `GET /api/screenings/:id` (detail milik sendiri; selain itu `404`).
+- Frontend menambah loading, cegah double-submit, pertahankan jawaban saat request gagal, pesan sukses hanya setelah respons sukses, serta halaman `/screening/history` dan `/screening/history/:id` untuk riwayat dan detail jawaban tanpa interpretasi.
+
+Stage 4.5 menyelaraskan pengalaman pengguna (dashboard, profil, skrining, riwayat, detail, dan autentikasi) tanpa mengubah arsitektur:
+
+- Dashboard menampilkan nama tampilan pengguna dan mengambil ringkasan skrining sungguhan dari `GET /api/screenings` (jumlah total + sesi terakhir) dengan state loading/error/empty; tidak ada statistik atau ringkasan kesehatan yang dibuat-buat.
+- Profil mengintegrasikan akun dengan backend: data akun dari sesi, editor kelompok usia (`GET/PUT /api/account/age-band`), dan panel status penghapusan akun (`GET/POST/DELETE /api/account/deletion-request`). Kelompok usia adalah deklarasi mandiri (tanpa tanggal/tahun lahir, tidak diisi dari jawaban kuesioner, tidak memblokir akun) dan hanya diperbarui setelah respons backend sukses.
+- Alur penghapusan akun di profil: tampilkan status terakhir (pending/approved/rejected/cancelled/completed/failed), ajukan dengan frasa konfirmasi `HAPUS AKUN`, dan batalkan bila masih pending. Tidak ada persetujuan mandiri, tidak ada penghapusan dari browser, dan detail internal workflow tidak ditampilkan; batas reautentikasi backend (`403`) disampaikan apa adanya.
+- Safe redirect diperluas ke seluruh route protected yang ada: `/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, dan `/screening/history/:id` (UUID). URL eksternal/protocol-relative/kredensial tetap ditolak.
+- Navigasi aplikasi disederhanakan menjadi empat tujuan konsisten di desktop dan seluler: Dashboard, Skrining, Riwayat Skrining, Profil — dengan state aktif yang benar (Skrining hanya di `/screening`; Riwayat Skrining juga di detail).
 
 ### Backend API
 - Validasi request dan session.

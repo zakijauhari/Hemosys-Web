@@ -110,6 +110,21 @@ npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
   dapat dipakai login karena status email belum dikonfirmasi.
 - Rute `/api/*` tak dikenal ditangkap `functions/api/[[path]].ts` dan
   mengembalikan JSON 404, bukan fallback HTML.
+- Mock `scripts/mock-supabase.mjs` juga meniru rute skrining yang diperlukan
+  runtime lokal: `GET/POST /rest/v1/screening_sessions` (order/range/count),
+  `GET /rest/v1/screening_answers` (urut per `question_number`/`sub_field`),
+  dan RPC `POST /rest/v1/rpc/submit_screening` (atomik + idempoten). Ada
+  `client_request_id` khusus (`...f0`) yang membuat RPC mock gagal 500 untuk
+  menguji jalan fail — khusus uji, bukan perilaku produksi.
+- Halaman profil memakai endpoint `GET/PUT /api/account/age-band` dan
+  `GET/POST/DELETE /api/account/deletion-request`; mock menyediakan tabel
+  `profile_age_bands` dan `account_deletion_requests` yang cukup untuk alur
+  UI (baca, simpan, ajukan, batalkan) tanpa Supabase Cloud.
+- Token sesi mock menyertakan klaim `auth_time`/`amr` sehingga pengajuan
+  penghapusan akun (yang butuh reautentikasi segar) dapat diuji lewat UI.
+  Mock me-refresh `auth_time` saat refresh token (Supabase asli
+  mempertahankan waktu autentikasi awal) — simpanan sintetis, bukan bukti
+  perilaku GoTrue produksi.
 - `wrangler.jsonc` memakai compatibility date `2026-05-03`, tanggal terbaru
   yang didukung workerd pada Wrangler 4.86.0.
 
@@ -118,9 +133,9 @@ Mock hanya untuk pengujian; implementasi final tetap memakai Supabase.
 
 Yang tidak dapat diuji tanpa Supabase: login/signup terhadap GoTrue nyata,
 pengiriman dan expiry email konfirmasi, refresh token/expiry sesi nyata,
-rate limiting Auth, JWT asli dan `auth_time`/`amr` sungguhan, perilaku
-PostgREST/grant, Auth Admin API `deleteUser`, RLS dengan klaim JWT asli,
-backup/PITR.
+rate limiting Auth, JWT asli dan perilaku `auth_time`/`amr` sungguhan
+(mock menyediakan nilai sintetis untuk menguji alur UI), PostgREST/grant,
+Auth Admin API `deleteUser`, RLS dengan klaim JWT asli, backup/PITR.
 
 ## 4. Evaluasi Supabase CLI local stack
 

@@ -1,0 +1,371 @@
+// @vitest-environment jsdom
+
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import type { AuthSession } from '@supabase/supabase-js'
+import { MemoryRouter } from 'react-router-dom'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { ScreeningPage } from '../../src/pages/ScreeningPage'
+import { AuthContext } from '../../src/features/auth/auth-context'
+import type { AuthContextValue } from '../../src/features/auth/auth-types'
+import { REQUIRED_MESSAGE } from '../../src/features/screening/validation'
+
+const demoUser = {
+  id: '00000000-0000-4000-8000-00000000000a',
+  aud: 'authenticated',
+  role: 'authenticated',
+  email: 'uji-a@contoh.test',
+  app_metadata: {},
+  user_metadata: { display_name: 'Pengguna Uji' },
+  identities: [],
+  created_at: '2026-12-14T00:00:00.000Z',
+} as const
+
+const demoSession = {
+  access_token: 'token',
+  refresh_token: 'refresh',
+  expires_in: 3600,
+  token_type: 'bearer',
+  user: demoUser,
+} as unknown as AuthSession
+
+function authValue(session: AuthSession | null): AuthContextValue {
+  return {
+    status: session ? 'authenticated' : 'unauthenticated',
+    session,
+    user: session?.user ?? null,
+    signIn: async () => ({ ok: true }),
+    signUp: async () => ({ ok: true, requiresEmailConfirmation: false }),
+    signOut: async () => ({ ok: true }),
+  }
+}
+
+function renderPage(session: AuthSession | null = null) {
+  return render(
+    <AuthContext.Provider value={authValue(session)}>
+      <MemoryRouter initialEntries={['/screening']}>
+        <ScreeningPage />
+      </MemoryRouter>
+    </AuthContext.Provider>,
+  )
+}
+
+function questionGroup(fragment: string) {
+  return screen.getByRole('group', {
+    name: new RegExp(fragment.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')),
+  })
+}
+
+function choose(fragment: string, option: string) {
+  fireEvent.click(within(questionGroup(fragment)).getByLabelText(option))
+}
+
+function fillSectionA() {
+  fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
+    target: { value: '14' },
+  })
+  choose('Apakah kamu sudah pernah menstruasi?', 'Ya')
+  fireEvent.change(screen.getByLabelText('Usia pertama menstruasi (tahun)'), {
+    target: { value: '12' },
+  })
+}
+
+function fillSectionB() {
+  ;[
+    'Dalam 3 bulan terakhir, seberapa sering kamu merasa lelah atau lemah?',
+    'Dalam 3 bulan terakhir, seberapa sering kamu merasa pusing?',
+    'Dalam 3 bulan terakhir, seberapa sering kamu terlihat pucat?',
+    'Dalam 3 bulan terakhir, seberapa sering kamu sulit berkonsentrasi saat belajar atau beraktivitas?',
+  ].forEach((fragment) => choose(fragment, 'Tidak pernah'))
+}
+
+function fillSectionC() {
+  ;[
+    'Seberapa sering kamu mengonsumsi makanan pokok',
+    'Seberapa sering kamu mengonsumsi protein hewani',
+    'Seberapa sering kamu mengonsumsi sayuran berdaun hijau',
+  ].forEach((fragment) => choose(fragment, 'Setiap hari'))
+  choose('Apakah kamu sering mengonsumsi teh atau kopi', 'Tidak')
+  choose('Apakah kamu mengonsumsi Tablet Tambah Darah (TTD)?', 'Tidak')
+  choose('Apakah kamu mengonsumsi suplemen zat besi selain TTD?', 'Tidak')
+}
+
+function fillSectionD() {
+  choose('Apakah menstruasi kamu teratur', 'Ya')
+  choose('Apakah menstruasi kamu berlangsung lebih dari 7 hari?', 'Tidak')
+  choose('Apakah kamu pernah menerima Tablet Tambah Darah (TTD)?', 'Ya')
+  choose('Jika pernah, seberapa rutin kamu mengonsumsi TTD?', 'Selalu/rutin')
+}
+
+function fillSectionE() {
+  choose('Apakah kamu pernah melakukan pemeriksaan Hb', 'Tidak')
+}
+
+function goNext(buttonName = 'Lanjut') {
+  fireEvent.click(screen.getByRole('button', { name: buttonName }))
+}
+
+function fillRequiredAnswers() {
+  fillSectionA()
+  goNext()
+  fillSectionB()
+  goNext()
+  fillSectionC()
+  goNext()
+  fillSectionD()
+  goNext()
+  fillSectionE()
+  goNext('Tinjau jawaban')
+}
+
+function successResponse() {
+  return {
+    ok: true,
+    status: 201,
+    json: async () => ({
+      session: {
+        id: 'sess-001',
+        status: 'submitted',
+        questionnaire_code: 'SIRANI',
+        questionnaire_version: '1.0',
+        ruleset_version: '0.0-pending',
+        submitted_at: '2026-12-14T00:00:00.000Z',
+        created_at: '2026-12-14T00:00:00.000Z',
+      },
+    }),
+  } as unknown as Response
+}
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+describe('halaman kuesioner', () => {
+  it('mempertahankan jawaban ketika pengguna kembali ke bagian sebelumnya', () => {
+    renderPage()
+
+    expect(screen.getByText('Langkah 1 dari 6')).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'Data Responden' }),
+    ).toBeTruthy()
+
+    fillSectionA()
+    goNext()
+
+    expect(screen.getByRole('heading', { name: 'Keluhan' })).toBeTruthy()
+    expect(screen.getByText('Langkah 2 dari 6')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Sebelumnya' }))
+
+    expect(screen.getByLabelText('Usia (tahun)')).toHaveProperty(
+      'value',
+      '14',
+    )
+    expect(
+      within(
+        questionGroup('Apakah kamu sudah pernah menstruasi?'),
+      ).getByLabelText('Ya'),
+    ).toHaveProperty('checked', true)
+    expect(
+      screen.getByLabelText('Usia pertama menstruasi (tahun)'),
+    ).toHaveProperty('value', '12')
+  })
+
+  it('memblokir langkah berikutnya dan memfokuskan pertanyaan pertama yang kosong', () => {
+    renderPage()
+
+    goNext()
+
+    expect(screen.getByRole('heading', { name: 'Data Responden' })).toBeTruthy()
+    expect(screen.getAllByText(REQUIRED_MESSAGE)).toHaveLength(3)
+    expect(document.activeElement).toBe(
+      document.getElementById('question-1'),
+    )
+  })
+
+  it('memvalidasi bagian yang dilewati melalui navigasi langkah', () => {
+    renderPage()
+
+    fireEvent.click(
+      screen.getByRole('button', {
+        name: 'Bagian C: Kebiasaan Makan dan Minum',
+      }),
+    )
+
+    expect(screen.getByRole('heading', { name: 'Data Responden' })).toBeTruthy()
+    expect(screen.getByText('Langkah 1 dari 6')).toBeTruthy()
+    expect(screen.getAllByText(REQUIRED_MESSAGE)).toHaveLength(3)
+  })
+
+  it('tidak mengubah Q3 saat Q2 diubah dan menampilkan peringatan', () => {
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
+      target: { value: '14' },
+    })
+    choose('Apakah kamu sudah pernah menstruasi?', 'Ya')
+    fireEvent.change(screen.getByLabelText('Usia pertama menstruasi (tahun)'), {
+      target: { value: '12' },
+    })
+    choose('Apakah kamu sudah pernah menstruasi?', 'Belum')
+
+    expect(
+      screen.getByLabelText('Usia pertama menstruasi (tahun)'),
+    ).toHaveProperty('value', '12')
+    expect(screen.getByText(/Q2 menjawab "Belum"/)).toBeTruthy()
+    expect(screen.getByText(/tidak ada jawaban yang diubah otomatis/)).toBeTruthy()
+  })
+
+  it('menampilkan jawaban, mengirim ke backend, dan menampilkan konfirmasi', async () => {
+    const storageSpy = vi.spyOn(Storage.prototype, 'setItem')
+    const fetchMock = vi.fn().mockResolvedValue(successResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+
+    expect(
+      screen.getByRole('heading', { name: 'Tinjau Jawaban' }),
+    ).toBeTruthy()
+    expect(screen.getByText('Langkah 6 dari 6')).toBeTruthy()
+    expect(screen.getAllByText('Tidak diisi')).toHaveLength(2)
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
+    ).toBeTruthy()
+    expect(
+      await screen.findByText(/Skrining berhasil disimpan/),
+    ).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const body = JSON.parse(String(init.body)) as {
+      client_request_id: string
+      answers: Record<string, unknown>
+    }
+    expect(body.client_request_id).toMatch(
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i,
+    )
+    expect(body.answers.q1).toBe(14)
+    expect(body.answers.q18).toBe('tidak')
+    expect(storageSpy).not.toHaveBeenCalled()
+  })
+
+  it('mencegah pengiriman ganda saat penyimpanan berlangsung', async () => {
+    let resolveFetch: (value: Response) => void = () => undefined
+    const fetchMock = vi.fn(
+      () =>
+        new Promise<Response>((resolve) => {
+          resolveFetch = resolve
+        }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    const savingButton = screen.getByRole('button', { name: 'Menyimpan...' })
+    expect(savingButton).toHaveProperty('disabled', true)
+
+    fireEvent.click(savingButton)
+
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+
+    resolveFetch(successResponse())
+
+    expect(
+      await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
+    ).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('menjaga jawaban dan menawarkan pencobaan ulang saat pengiriman gagal', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('network down'))
+      .mockResolvedValueOnce(successResponse())
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(await screen.findByText('Jawaban belum tersimpan')).toBeTruthy()
+    expect(screen.getByText(/Tidak dapat menghubungi server/)).toBeTruthy()
+    expect(screen.getByText('12 tahun')).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Coba kirim lagi' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
+    ).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+  })
+
+  it('menampilkan isian parsial Q19 dan Q20 di halaman tinjauan', () => {
+    renderPage()
+    fillRequiredAnswers()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah jawaban 19' }))
+    fireEvent.change(screen.getByLabelText('Hasil Hb (g/dL)'), {
+      target: { value: '11.5' },
+    })
+    fireEvent.change(screen.getByLabelText('Berat badan (kg)'), {
+      target: { value: '45.5' },
+    })
+    goNext('Tinjau jawaban')
+
+    expect(
+      screen.getByText(
+        'Hasil Hb: 11,5 g/dL; Tanggal pemeriksaan: Tidak diisi',
+      ),
+    ).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Berat badan: 45,5 kg; Tinggi badan: Tidak diisi; LILA: Tidak diisi',
+      ),
+    ).toBeTruthy()
+  })
+
+  it('tombol Ubah membawa pengguna ke bagian yang benar', () => {
+    renderPage()
+    fillRequiredAnswers()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ubah jawaban 15' }))
+
+    expect(
+      screen.getByRole('heading', {
+        name: 'Menstruasi dan Tablet Tambah Darah',
+      }),
+    ).toBeTruthy()
+    expect(screen.getByText('Langkah 4 dari 6')).toBeTruthy()
+    expect(
+      within(
+        questionGroup('Apakah menstruasi kamu berlangsung lebih dari 7 hari?'),
+      ).getByLabelText('Tidak'),
+    ).toHaveProperty('checked', true)
+  })
+
+  it('menerima Q3 "Belum menstruasi" sebagai jawaban wajib', () => {
+    renderPage()
+
+    fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
+      target: { value: '14' },
+    })
+    choose('Apakah kamu sudah pernah menstruasi?', 'Belum')
+    choose('Jika sudah, pada usia berapa', 'Belum menstruasi')
+    goNext()
+
+    expect(screen.getByRole('heading', { name: 'Keluhan' })).toBeTruthy()
+  })
+})

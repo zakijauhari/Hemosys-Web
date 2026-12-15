@@ -37,7 +37,7 @@ Frontend auth (Stage 4.2):
 - Browser hanya memakai `VITE_SUPABASE_ANON_KEY`; service-role key tidak boleh masuk bundle.
 - Session dikelola Supabase SDK melalui storage klien dan dipulihkan dengan `getSession` + `onAuthStateChange`. Aplikasi tidak menulis/membaca token sendiri, tidak men-decode JWT sebagai bukti login, dan tidak menyimpan password.
 - `ProtectedRoute`/`PublicOnlyRoute` hanya mengatur UX dan mencegah render konten protected sebelum sesi selesai diperiksa. Otorisasi data tetap wajib di RLS/backend; route guard tidak boleh dianggap sebagai kontrol akses.
-- Redirect setelah login hanya menerima path aplikasi yang diizinkan (`/dashboard`, `/profile`, `/education`) dan menolak URL eksternal/protocol-relative.
+- Redirect setelah login hanya menerima path aplikasi yang diizinkan (`/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, `/screening/history/:id` dengan UUID) dan menolak URL eksternal/protocol-relative/kredensial. Registrasi, penanganan konfirmasi email, dan session restoration tidak berubah.
 - Pesan login gagal bersifat generik agar tidak mengungkap apakah email terdaftar. Error mentah, token, dan detail jaringan tidak ditampilkan atau dicatat.
 - Logout memakai `supabase.auth.signOut()`. Jika gagal, state lokal tidak boleh seolah-olah sudah keluar.
 - Batas yang belum terverifikasi: pengiriman/kedaluwarsa email konfirmasi, refresh token/expiry nyata, rate limiting Auth, dan konfigurasi produksi Supabase. Mock tidak mengirim email dan tidak memverifikasi signature.
@@ -47,6 +47,17 @@ Otorisasi tambahan:
 - Persetujuan/penolakan/rekonsiliasi `account_deletion_requests` hanya `super_admin` (`requireSuperAdmin` + `withSuperAdminAudit`). Admin tidak boleh meninjau permintaannya sendiri.
 - Pengajuan penghapusan memerlukan **reautentikasi segar** (klaim `auth_time`/`amr` maksimal 10 menit — bukan hanya `iat`) dan frasa konfirmasi `HAPUS AKUN`.
 - Eksekusi penghapusan memakai Auth Admin API dari backend; tidak ada cron/auto-delete. Operasi idempotent; bila Auth berhasil tetapi update status gagal, status tetap `approved` dan direkonsiliasi manual oleh super_admin.
+
+Data skrining (Stage 4.4):
+- `POST /api/screenings`: pemilik hanya ditentukan dari `requireUser`; `user_id` dari body ditolak, dan kontrak jawaban divalidasi penuh di server (tipe, kode pilihan, Q1–Q18 wajib, Q19–Q20 opsional/parsial, key tidak dikenal ditolak). Penyimpanan memakai RPC `private.submit_screening` (security definer, idempoten per `client_request_id`) agar sesi + jawaban tersimpan atomik dan tidak terjadi duplikasi akibat pengiriman ulang.
+- `GET /api/screenings` dan `GET /api/screenings/:id`: hanya sesi dengan `user_id =` sesi aktif yang dikembalikan; detail milik pengguna lain dijawab `404` agar tidak membocorkan keberadaan data. Tidak ada audit di endpoint non-admin; jawaban kuesioner tidak pernah masuk metadata audit maupun log.
+
+Frontend akun (Stage 4.5):
+
+- Semua baca/tulis akun memakai `GET/PUT /api/account/age-band` dan `GET/POST/DELETE /api/account/deletion-request` dengan token sesi; frontend **tidak pernah menulis langsung ke Supabase**. `user_id` selalu ditentukan server (`requireUser`), bukan dari body.
+- Kelompok usia hanya ditampilkan/diubah lewat backend; nilai adalah deklarasi mandiri, tidak ada penyimpanan DOB, tidak diinferensikan dari jawaban, dan tidak memblokir akun. Tampilan hanya diperbarui setelah respons sukses.
+- Penghapusan akun: UI hanya membaca status milik sendiri dan mengirimkan permintaan/disetujui tidak dari browser. Tidak ada tombol persetujuan mandiri dan tidak ada jalan pintas di sekitar alur `super_admin`. UI tidak menampilkan `failure_code`/repeat detail audit internal; status `failed` hanya ditampilkan sebagai label generik. Respon `403` karena sesi tidak fresh (`auth_time`/`amr` > 10 menit) ditampilkan tanpa simulasi sukses.
+- Mock Auth lokal menyertakan `auth_time`/`amr` pada token sesi agar alur pengajuan hapus dapat diuji UI; mock me-refresh `auth_time` pada refresh token (tidak seperti Supabase asli). Hasil ini bukan bukti perilaku reautentikasi produksi.
 
 ## 4. Secret Management
 
@@ -84,6 +95,7 @@ Aturan implementasi saat ini (migrasi 0004–0005):
 - `metadata` dibatasi allowlist key skalar: `count`, `format`, `page`, `page_size`, `period`, `reason`, `result`, `status`. Trigger database menolak key lain (mis. nama/email) dan nilai non-skalar. Nama, email, jawaban kuesioner, nilai Hb, dan data kesehatan dilarang masuk metadata.
 - Audit ditulis sebelum operasi sensitif; kegagalan menulis audit menggagalkan operasi (fail closed). Ini berlaku untuk daftar/detail responden, daftar permintaan penghapusan, pengajuan/pembatalan permintaan oleh pengguna, dan persetujuan/penolakan/rekonsiliasi oleh super_admin.
 - Aksi audit baru: `view_deletion_requests`, `review_deletion_request`; permintaan pengguna memakai `delete_account` dengan metadata `status`/`reason`.
+- Endpoint skrining **pengguna** (`POST`/`GET /api/screenings`) tidak menulis audit dan tidak mencatat jawaban; akses admin ke sesi/jawaban tetap memakai `view_screening_detail` + `listRespondents` dengan metadata terbatas (tanpa Hb/antropometri/jawaban).
 - Residual risk: operator dengan akses SQL Editor atau service-role key dapat membaca data tanpa audit aplikasi. Akses ini harus dibatasi pada operator tepercaya, dirotasi, dan tunduk pada prosedur internal; bukan jalur produk.
 
 ## 6a. Age Band (keputusan: deklarasi mandiri)

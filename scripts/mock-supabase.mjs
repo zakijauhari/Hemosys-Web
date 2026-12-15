@@ -33,6 +33,11 @@ const ALLOWED_ORIGINS = new Set([
   'http://localhost:8788',
 ])
 
+// Suntikan kegagalan DB khusus untuk pengujian runtime: client_request_id ini
+// membuat RPC mock mengembalikan 500 sehingga endpoint dipaksa tidak memberi
+// respons sukses.
+const FAIL_CLIENT_REQUEST_ID = '00000000-0000-4000-8000-0000000000f0'
+
 function nowIso() {
   return new Date().toISOString()
 }
@@ -41,6 +46,10 @@ function tokenFor(user, expiresAt) {
   const header = Buffer.from(
     JSON.stringify({ alg: 'none', typ: 'JWT' }),
   ).toString('base64url')
+  // Supabase menandai reautentikasi lewat auth_time/amr; mock menyertakannya
+  // agar alur hapus akun dapat diuji. Mock me-refresh auth_time pada refresh
+  // token, sedangkan Supabase asli mempertahankan waktu autentikasi awal.
+  const authenticatedAt = Math.floor(Date.now() / 1000)
   const payload = Buffer.from(
     JSON.stringify({
       aud: 'authenticated',
@@ -48,6 +57,8 @@ function tokenFor(user, expiresAt) {
       exp: expiresAt,
       role: 'authenticated',
       sub: user.id,
+      auth_time: authenticatedAt,
+      amr: [{ method: 'password', timestamp: authenticatedAt }],
     }),
   ).toString('base64url')
   return `${header}.${payload}.mock-signature`
@@ -83,9 +94,13 @@ export function createMockSupabase() {
       {
         id: '00000000-0000-4000-9000-0000000000b1',
         user_id: USER_B,
+        questionnaire_code: 'SIRANI',
+        questionnaire_version: '1.0',
+        ruleset_version: '0.0-pending',
         status: 'submitted',
         submitted_at: nowIso(),
         created_at: nowIso(),
+        client_request_id: null,
       },
     ],
     answers: [],
@@ -215,6 +230,31 @@ export function createMockSupabase() {
         return value === undefined || String(row[key]) === value
       }),
     )
+  }
+
+  function orderRows(search, rows) {
+    const order = search.get('order')
+    if (!order) return rows
+    const copy = [...rows]
+    for (const part of order.split(',')) {
+      const [column, direction] = part.split('.')
+      const factor = direction === 'desc' ? -1 : 1
+      copy.sort((a, b) => {
+        const left = a[column]
+        const right = b[column]
+        if (left === undefined) return right === undefined ? 0 : 1
+        if (right === undefined) return -1
+        return String(left).localeCompare(String(right)) * factor
+      })
+    }
+    return copy
+  }
+
+  function paginateRows(search, rows) {
+    const offset = Number(search.get('offset') ?? 0)
+    const rawLimit = search.get('limit')
+    const limit = rawLimit ? Number(rawLimit) : undefined
+    return limit === undefined ? rows.slice(offset) : rows.slice(offset, offset + limit)
   }
 
   function columns(search, row) {
@@ -447,13 +487,64 @@ export function createMockSupabase() {
     }
 
     if (table === 'screening_sessions' && req.method === 'GET') {
-      const rows = filterRows(state.sessions, search, ['id', 'user_id', 'status'])
+      const rows = filterRows(state.sessions, search, [
+        'id',
+        'user_id',
+        'status',
+        'client_request_id',
+      ])
+      const ordered = orderRows(search, rows)
+      const paged = paginateRows(search, ordered)
       return sendRows(
         req,
         res,
-        rows.map((row) => columns(search, row)),
+        paged.map((row) => columns(search, row)),
         rows.length,
       )
+    }
+
+    if (
+      req.method === 'POST' &&
+      url.pathname === '/rest/v1/rpc/submit_screening'
+    ) {
+      if (body?.p_client_request_id === FAIL_CLIENT_REQUEST_ID) {
+        return json(res, 500, {
+          code: 500,
+          message: 'kegagalan database (suntikan uji)',
+        })
+      }
+      const existing = state.sessions.find(
+        (session) =>
+          session.user_id === body?.p_user_id &&
+          session.client_request_id === body?.p_client_request_id,
+      )
+      if (existing) return json(res, 200, existing.id)
+
+      const sessionId = crypto.randomUUID()
+      state.sessions.push({
+        id: sessionId,
+        user_id: body?.p_user_id,
+        questionnaire_code: 'SIRANI',
+        questionnaire_version: body?.p_questionnaire_version ?? '1.0',
+        ruleset_version: body?.p_ruleset_version ?? '0.0-pending',
+        status: 'submitted',
+        submitted_at: nowIso(),
+        created_at: nowIso(),
+        client_request_id: body?.p_client_request_id ?? null,
+      })
+      for (const row of body?.p_answers ?? []) {
+        state.answers.push({
+          id: crypto.randomUUID(),
+          session_id: sessionId,
+          question_number: row?.question_number,
+          sub_field: row?.sub_field ?? '',
+          answer_code: row?.answer_code ?? null,
+          answer_text: row?.answer_text ?? null,
+          numeric_value: row?.numeric_value ?? null,
+          unit: row?.unit ?? null,
+        })
+      }
+      return json(res, 201, sessionId)
     }
 
     if (table === 'profiles' && req.method === 'GET') {
@@ -466,7 +557,13 @@ export function createMockSupabase() {
 
     if (table === 'screening_answers' && req.method === 'GET') {
       const sessionId = eq(search, 'session_id')
-      const rows = state.answers.filter((answer) => answer.session_id === sessionId)
+      const rows = state.answers
+        .filter((answer) => answer.session_id === sessionId)
+        .sort(
+          (a, b) =>
+            a.question_number - b.question_number ||
+            String(a.sub_field).localeCompare(String(b.sub_field)),
+        )
       return sendRows(req, res, rows)
     }
 

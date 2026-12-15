@@ -153,6 +153,55 @@ describe('AuthProvider dan route guard', () => {
     })
   })
 
+  it('deep link skrining kembali ke skrining setelah login', async () => {
+    service.requestSignIn.mockResolvedValue({ session: demoSession, error: null })
+
+    renderAt('/screening')
+    expect(
+      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+    ).toBeTruthy()
+
+    fillLogin()
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
+
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Kuesioner Skrining Awal',
+        level: 1,
+      }),
+    ).toBeTruthy()
+  })
+
+  it('tujuan redirect eksternal diabaikan dan login kembali ke dashboard', async () => {
+    service.requestSignIn.mockResolvedValue({ session: demoSession, error: null })
+
+    render(
+      <AuthProvider>
+        <MemoryRouter
+          initialEntries={[
+            {
+              pathname: '/login',
+              state: { from: 'https://evil.example/dashboard' },
+            },
+          ]}
+        >
+          <AppRoutes />
+        </MemoryRouter>
+      </AuthProvider>,
+    )
+    await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' })
+    expect(
+      screen.queryByText('Silakan masuk untuk melanjutkan ke halaman yang kamu tuju.'),
+    ).toBeNull()
+
+    fillLogin()
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
+
+    expect(
+      await screen.findByRole('heading', { name: 'Dashboard', level: 1 }),
+    ).toBeTruthy()
+  })
+
   it('validasi login mencegah request dan menampilkan error field', async () => {
     renderAt('/login')
     await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' })

@@ -32,6 +32,7 @@ function token(sub, payload = {}) {
 }
 
 const nowSeconds = Math.floor(Date.now() / 1000)
+const FAIL_REQUEST_ID = '00000000-0000-4000-8000-0000000000f0'
 const tokens = {
   aFresh: token(USER_A, { auth_time: nowSeconds }),
   aStale: token(USER_A, { auth_time: nowSeconds - 3600 }),
@@ -121,6 +122,40 @@ async function call(path, { method = 'GET', token: bearer, body, rawBody } = {})
     data = text
   }
   return { status: response.status, data, headers: response.headers }
+}
+
+function validAnswers(overrides = {}) {
+  return {
+    q1: 14,
+    q2: 'ya',
+    q3: 12,
+    q4: 'tidak_pernah',
+    q5: 'tidak_pernah',
+    q6: 'tidak_pernah',
+    q7: 'tidak_pernah',
+    q8: 'setiap_hari',
+    q9: 'setiap_hari',
+    q10: 'setiap_hari',
+    q11: 'tidak',
+    q12: 'tidak',
+    q13: 'tidak',
+    q14: 'ya',
+    q15: 'tidak',
+    q16: 'ya',
+    q17: 'selalu_rutin',
+    q18: 'tidak',
+    q19: { hb_g_dl: null, examination_date: null },
+    q20: { weight_kg: null, height_cm: null, muac_cm: null },
+    ...overrides,
+  }
+}
+
+function postScreening(token, clientRequestId, answers, extra = {}) {
+  return call('/api/screenings', {
+    method: 'POST',
+    token,
+    body: { client_request_id: clientRequestId, answers, ...extra },
+  })
 }
 
 const results = []
@@ -278,6 +313,144 @@ try {
     assert.equal(response.data.session.id, sessionId)
     assert.deepEqual(response.data.answers, [])
     assert.equal(response.data.result, null)
+  })
+
+  // ============================================================
+  // Skrining pengguna (Stage 4.4)
+  // ============================================================
+  const requestA = crypto.randomUUID()
+  let screeningA
+
+  await test('screening POST tanpa token => 401', async () => {
+    const response = await call('/api/screenings', {
+      method: 'POST',
+      body: { client_request_id: requestA, answers: validAnswers() },
+    })
+    assert.equal(response.status, 401)
+  })
+
+  await test('screening POST token tidak valid => 401', async () => {
+    const response = await postScreening(
+      token('00000000-0000-4000-8000-0000000000f0'),
+      requestA,
+      validAnswers(),
+    )
+    assert.equal(response.status, 401)
+  })
+
+  await test('screening POST valid => 201 dan jawaban tersimpan', async () => {
+    const response = await postScreening(tokens.aFresh, requestA, validAnswers())
+    assert.equal(response.status, 201)
+    assert.equal(response.data.session.status, 'submitted')
+    assert.ok(response.data.session.id)
+    screeningA = response.data.session.id
+    const answerCount = mock.state.answers.filter(
+      (answer) => answer.session_id === screeningA,
+    ).length
+    assert.equal(answerCount, 18)
+  })
+
+  await test('screening POST ulang idempoten => 200 tanpa duplikasi', async () => {
+    const sessionsBefore = mock.state.sessions.length
+    const response = await postScreening(tokens.aFresh, requestA, validAnswers())
+    assert.equal(response.status, 200)
+    assert.equal(response.data.duplicate, true)
+    assert.equal(response.data.session.id, screeningA)
+    assert.equal(mock.state.sessions.length, sessionsBefore)
+  })
+
+  await test('screening GET riwayat milik sendiri => 200 berisi sesi baru', async () => {
+    const response = await call('/api/screenings', { token: tokens.aFresh })
+    assert.equal(response.status, 200)
+    assert.ok(response.data.items.some((item) => item.id === screeningA))
+    assert.equal(response.data.pagination.page, 1)
+  })
+
+  await test('screening GET detail milik sendiri => 200 + jawaban', async () => {
+    const response = await call(`/api/screenings/${screeningA}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.session.id, screeningA)
+    assert.equal(response.data.answers.length, 18)
+    const q19 = response.data.answers.find(
+      (answer) => answer.question_number === 19,
+    )
+    assert.equal(q19, undefined)
+  })
+
+  await test('screening GET detail pengguna lain => 404', async () => {
+    const otherId = mock.state.sessions[0].id
+    const response = await call(`/api/screenings/${otherId}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 404)
+  })
+
+  await test('screening POST user_id palsu ditolak => 400', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers({ user_id: USER_B }),
+    )
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST Q1–Q18 kosong => 400', async () => {
+    const response = await postScreening(tokens.aFresh, crypto.randomUUID(), {})
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST opsi tidak valid => 400', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers({ q4: 'selalu' }),
+    )
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST Q19/Q20 kosong => 201', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers(),
+    )
+    assert.equal(response.status, 201)
+  })
+
+  await test('screening POST Q19/Q20 parsial => 201', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers({
+        q19: { hb_g_dl: 11.5, examination_date: '2026-12-10' },
+        q20: { weight_kg: 45.5, height_cm: 152, muac_cm: null },
+      }),
+    )
+    assert.equal(response.status, 201)
+    const answers = mock.state.answers.filter(
+      (answer) => answer.session_id === response.data.session.id,
+    )
+    assert.equal(answers.length, 22)
+  })
+
+  await test('screening POST body JSON rusak => 400', async () => {
+    const response = await call('/api/screenings', {
+      method: 'POST',
+      token: tokens.aFresh,
+      rawBody: '{',
+    })
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST kegagalan database => 500 bukan sukses', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      FAIL_REQUEST_ID,
+      validAnswers(),
+    )
+    assert.equal(response.status, 500)
   })
 
   await test('admin deletion action invalid => 400 sebelum auth', async () => {

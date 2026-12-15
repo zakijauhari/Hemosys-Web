@@ -24,6 +24,8 @@ Memastikan aplikasi berfungsi, aturan deterministik, output AI terkendali, data 
 - Validasi usia, angka Hb, tanggal, berat, tinggi, dan LILA.
 - Draft/submit dan pencegahan double submit.
 - Riwayat hanya terlihat pemilik.
+- Frontend Stage 4.3 sudah diuji (bagian 7e): alur enam langkah, validasi wajib, navigasi, tinjauan, dan penyelesaian lokal tanpa penyimpanan.
+- Stage 4.4 menambahkan submit server-side + riwayat (bagian 7f): Q1–Q20 dikirim ke backend, tersimpan di database lokal, dan dapat dibaca kembali di riwayat/detail milik sendiri.
 
 ### Hasil
 - Hasil rule engine tampil meskipun AI gagal.
@@ -186,10 +188,11 @@ Implementasi yang diuji:
   Supabase Auth service, provider, protected/public-only guard, loading screen,
   password field, dan UI login/register/logout.
 - Komponen DOM test memakai `@testing-library/react` + `jsdom`; service auth
-  dimock untuk unit/integration. `npm test` mencakup 79 test (9 file), termasuk
-  29 test auth: validasi, redirect berbahaya, error generik, kontrak service
-  `display_name`, restore sesi, race listener/getSession, cleanup subscription,
-  redirect protected, public-only, email confirmation, dan logout gagal/sukses.
+  dimock untuk unit/integration. Saat Stage 4.2, `npm test` mencakup 79 test
+  (9 file), termasuk 29 test auth: validasi, redirect berbahaya, error generik,
+  kontrak service `display_name`, restore sesi, race listener/getSession,
+  cleanup subscription, redirect protected, public-only, email confirmation, dan
+  logout gagal/sukses.
 - `npm run typecheck`, `npm run check:db`, dan `npm run test:runtime` (27/27)
   tetap lulus setelah perubahan.
 - Browser lokal (Vite `:5173` + mock `:54321`): redirect protected tanpa sesi,
@@ -215,6 +218,158 @@ Batas:
 - Satu peringatan build: chunk JS sekitar 510 kB (146 kB gzip) karena SDK
   Supabase; belum dioptimalkan dengan code splitting.
 
+### 7e. Frontend kuesioner (Stage 4.3)
+
+Implementasi yang diuji:
+
+- `src/features/screening/` — katalog 20 pertanyaan (lima bagian), tipe jawaban,
+  model Q3 (`Belum menstruasi` atau usia), Q19/Q20 parsial, validasi, ringkasan
+  jawaban, dan peringatan konsistensi Q2/Q3 tanpa menimpa jawaban.
+- `src/pages/ScreeningPage.tsx` — alur enam langkah (A–E + tinjauan), progres,
+  radio card, input usia/Hb/berat/tinggi/LILA, tanggal, validasi per bagian,
+  fokus ke pertanyaan pertama yang belum dijawab, halaman tinjauan dengan tombol
+  Ubah, dan penyelesaian lokal (tidak ada pengiriman/penyimpanan).
+- Unit + integration (`jsdom`): integrity instrumen (jumlah, urutan, redaksi,
+  opsi, wajib/opsional), validasi (18 wajib, 2 opsional, angka/tanggal tidak
+  valid, validasi per bagian), ringkasan (parsial vs kosong), dan alur DOM
+  (persistensi antar langkah, blokir kosong, navigasi langkah, Q2 tidak
+  mengubah Q3, review, penyelesaian lokal tanpa storage). `npm test` sekarang
+  **102 test / 11 file** (Stage 4.3 menambah 23 test di 2 file).
+- Browser lokal (Vite `:5173` + mock `:54321`): login seed, masuk `/screening`
+  dari dashboard, validasi wajib dengan fokus ke pertanyaan 1, isi seluruh
+  langkah A–E, Q19/Q20 parsial (Hb 11,5 + tanggal + berat + tinggi) tampil di
+  tinjauan, tombol Ubah kembali ke bagian, selesaikan peninjauan → konfirmasi
+  lokal, radio card dapat diklik dan dapat dinavigasi dengan keyboard
+  (ArrowDown/Space), dan tidak ada overflow horizontal pada viewport
+  1440×1000, 390×844, dan 320×720.
+- Route protected `/screening`: tanpa sesi dialihkan ke login; route langsung
+  `/screening` di build produksi (Wrangler `:8788`) mengembalikan `200` (SPA
+  fallback). Build memakai `.env.local` mock, jadi artefak ini **bukan**
+  artefak siap deploy.
+- `npm run typecheck`, `npm run check:db`, dan `npm run test:runtime` (27/27)
+  tetap lulus; build menghasilkan JS 533.57 kB (151.71 kB gzip) dan CSS
+  34.72 kB (6.96 kB gzip) dengan peringatan ukuran chunk yang sama seperti
+  Stage 4.2.
+
+Batas (Stage 4.3):
+
+- Pada akhir Stage 4.3 tidak ada persistensi, skoring, interpretasi, atau
+  riwayat; jawaban hilang saat halaman dimuat ulang. Stage 4.4 menambahkan
+  penyimpanan & riwayat (bagian 7f).
+- Safe redirect Stage 4.2 belum memuat `/screening`, sehingga login yang berasal
+  dari `/screening` tanpa sesi kembali ke dashboard, bukan ke kuesioner.
+  (Diperbaiki di Stage 4.5 — lihat bagian 7g.)
+- Batas usia Q1 mengikuti kebijakan produk yang masih menunggu persetujuan;
+  validasi hanya memeriksa angka bulat positif, tanpa batas klinis.
+- Karakter `3–6`/`1–2` pada opsi mengikuti brief terbaru; penulisan persis di
+  `kuesioner sirani 1.docx` perlu dikonfirmasi sebelum rilis.
+
+### 7f. Integrasi data skrining (Stage 4.4)
+
+Implementasi yang diuji:
+
+- Migrasi `0006`: kolom `screening_sessions.client_request_id` + partial unique
+  index; RPC `private.submit_screening` (security definer). `npm run check:db`
+  menjalankan seluruh migrasi dari database kosong dan skenario RLS; skenario
+  baru memverifikasi submit atomik, idempotensi per `client_request_id`, isolasi
+  per pengguna, `client_request_id` null ditolak, dan bahwa `authenticated`
+  tidak dapat memanggil RPC langsung.
+- DB isolation test (via RLS script): setelah submit, jumlah jawaban tepat; sesi
+  milik pengguna lain tidak terlihat oleh klien; RPC tidak diekspos ke klien.
+- API runtime (`npm run test:runtime`, kini 41 pemeriksaan): 401 tanpa/ token
+  tidak valid, POST valid `201`, jawaban 18 baris tersimpan, POST ulang
+  idempoten `200` tanpa duplikasi, GET list milik sendiri, GET detail milik
+  sendiri, detail pengguna lain `404`, `user_id` palsu `400`, Q1–Q18 kosong
+  `400`, opsi tidak valid `400`, Q19/Q20 kosong `201`, Q19/Q20 parsial `201`,
+  body JSON rusak `400`, dan kegagalan database disuntikkan mock → `500`.
+- Frontend unit/integration (`jsdom`): kontrak submit (valid/parsial/unknown
+  key/tipe invalid), mapping ke baris DB dan balik (round-trip), submit dengan
+  loading + double-submit dicegah, jawaban dipertahankan saat request gagal dan
+  bisa dicoba ulang, konfirmasi hanya setelah respons sukses, halaman riwayat
+  (empty/error/daftar/pagination), dan detail jawaban tanpa interpretasi.
+- Tidak ada secret di frontend bundle (hanya `VITE_SUPABASE_URL` +
+  `VITE_SUPABASE_ANON_KEY`); service-role key hanya di environment server.
+  Jawaban tidak pernah ditulis ke `localStorage`/`sessionStorage` dan tidak
+  dicatat ke log/audit metadata.
+- Browser lokal (Vite `:5173` + mock `:54321`): kirim kuesioner → konfirmasi
+  tersimpan, lalu riwayat menampilkan catatan dan detail jawabannya; cek
+  overflow horizontal pada viewport desktop dan mobile.
+
+Batas:
+
+- Seluruh pengujian memakai mock Supabase lokal + PGlite; PostgREST/grant, JWT
+  asli, RLS dengan klaim nyata, dan Auth Admin API belum diuji terhadap Supabase
+  Cloud (sengaja tidak dibuat pada tahap ini).
+- Routing ke RPC, constraint `numeric 0–10000`, dan perilaku transaksi hanya
+  diverifikasi lewat PGlite/mock; perilaku Postgres produksi perlu dikonfirmasi
+  setelah proyek Supabase tersedia.
+- Endpoint membaca/menulis lewat service role dengan filter `user_id` eksplisit;
+  di Supabase nyata, service role bypass RLS sehingga otorisasi baris tetap
+  menjadi tanggung jawab kode Functions.
+
+### 7g. Pengalaman skrining & integrasi akun (Stage 4.5)
+
+Implementasi yang diuji:
+
+- Dashboard: nama tampilan pengguna + ringkasan skrining dari `GET
+  /api/screenings` dengan state loading/error/empty; tidak ada statistik atau
+  ringkasan kesehatan buatan.
+- Profil & age band: `GET/PUT /api/account/age-band` untuk menampilkan,
+  mengedit, menyimpan, dan membaca kembali nilai; loading, error + retry,
+  cegah double-submit, dan tampilan hanya diperbarui setelah respons sukses.
+- Penghapusan akun: `GET/POST/DELETE /api/account/deletion-request` untuk
+  status terakhir, pengajuan (frasa `HAPUS AKUN` wajib), dan pembatalan
+  pending; semua status (pending/approved/rejected/cancelled/completed/failed)
+  dirender; `403` reautentikasi ditampilkan tanpa simulasi sukses; tidak ada
+  persetujuan mandiri dan tidak ada detail internal workflow yang diekspos.
+- Safe redirect: daftar putih diperluas ke `/screening`, `/screening/history`,
+  `/screening/history/:id` (UUID saja); URL eksternal/protocol-relative/
+  kredensial dan UUID tidak valid ditolak; deep link tanpa sesi kembali ke
+  tujuan setelah login. Registrasi dan email confirmation tidak berubah.
+- Navigasi: empat tujuan (Dashboard, Skrining, Riwayat Skrining, Profil)
+  konsisten desktop/mobile, state aktif eksklusif (Skrining hanya di
+  `/screening`), menu seluler terbuka/tertutup dengan Escape dan setelah
+  navigasi.
+- Riwayat/detail: loading/error/empty, pagination, detail hanya milik sendiri
+  (`404` tanpa membocorkan keberadaan data), kembali ke riwayat, jawaban
+  dikelompokkan per bagian, Q19/Q20 parsial dipertahankan, tanpa interpretasi.
+
+Hasil:
+
+- Unit/component (`jsdom`): `npm test` kini **137 test / 15 file**. Tambahan
+  Stage 4.5: `redirect.test.ts` (daftar putih + penolakan berbahaya),
+  `navigation.test.tsx` (state aktif), `account-profile.test.tsx` (age band
+  tampil/simpan/fail/retry, frasa konfirmasi, pending/cancel, 403 reauth,
+  error), tambahan deep-link & tujuan eksternal di `auth-routing.test.tsx`,
+  dan detail `404` tanpa bocor di `screening-history.test.tsx`.
+- API/backend (Wrangler + mock, `npm run test:runtime`): **41/41** — endpoint
+  account tidak diubah; tetap lolos (age band PUT valid/invalid, deletion
+  ajukan/duplikat/cancel, 403 tanpa `auth_time`/`amr`, admin workflow). Tidak
+  ada migration baru (tabel 0005 + migrasi 0001–0006 sudah mencukupi).
+- `npm run check:db`: lulus (migrasi 0001–0006 + RLS; age band/deletion tetap
+  client-select-only).
+- Build: lulus; JS 559.25 kB (157.31 kB gzip), CSS 35.31 kB (7.06 kB gzip),
+  peringatan ukuran chunk sama seperti sebelumnya. Tidak ada service-role key
+  di bundle.
+- Browser lokal (Vite `:5173` + mock `:54321`): login → dashboard (sapaan +
+  summary), deep link `/screening` tanpa sesi → login → kembali ke kuesioner,
+  kirim kuesioner → dashboard "Skrining terakhir" (1 catatan), riwayat →
+  detail (jawaban per bagian + Hb parsial), profil: age band diisi → tersimpan
+  → tetap setelah reload, ajukan hapus (`HAPUS AKUN`) → "Menunggu peninjauan"
+  → batal → "Dibatalkan", logout. Menu seluler: 4 tujuan, state aktif, tutup
+  dengan Escape dan setelah navigasi. Tidak ada overflow horizontal di
+  1440×1000, 1280×900, 390×844, dan 320×720 serta 0 error console.
+
+Batas (Stage 4.5):
+
+- Reautentikasi penghapusan (`auth_time`/`amr`) hanya diuji dengan token mock
+  sintetis; perilaku GoTrue asli dan refresh token nyata tetap menunggu
+  proyek Supabase Cloud.
+- Kelompok usia tidak memblokir fitur (kebijakan akses institusi belum final);
+  UI hanya menyimpan deklarasi.
+- Mock tidak memverifikasi signature JWT; seluruh hasil di atas bukan bukti
+  perilaku produksi Supabase.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:
@@ -224,5 +379,5 @@ Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus 
 - fallback AI diuji;
 - backup/restore dan penghapusan diuji (termasuk skenario Auth sukses + update
   status gagal serta rekonsiliasi);
-- migration 0001–0005 berhasil dari database kosong;
+- migration 0001–0006 berhasil dari database kosong;
 - uji beban terdokumentasi.

@@ -97,7 +97,10 @@ Permintaan penghapusan akun. Client hanya membaca miliknya; semua tulis lewat ba
 | `ruleset_version` | text | Versi aturan |
 | `status` | text | draft/submitted/processed |
 | `submitted_at` | timestamptz | Waktu submit |
+| `client_request_id` | UUID/null | Idempotency key dari klien; partial unique `(user_id, client_request_id)` |
 | `created_at` | timestamptz | Waktu dibuat |
+
+Submit skrining (Stage 4.4) memakai RPC `private.submit_screening` (migrasi `0006`): menyimpan sesi `submitted` + seluruh baris jawaban dalam satu transaksi, security definer, dan idempoten terhadap `(user_id, client_request_id)`. Fungsi tidak di-grant ke `anon`/`authenticated`; hanya `service_role` (dan pemilik/`postgres`) yang dapat memanggil, sehingga klien tidak bisa menulis langsung ke tabel.
 
 ### `screening_answers`
 | Kolom | Tipe | Catatan |
@@ -106,7 +109,7 @@ Permintaan penghapusan akun. Client hanya membaca miliknya; semua tulis lewat ba
 | `session_id` | UUID FK | Sesi |
 | `question_number` | smallint | 1–20 |
 | `sub_field` | text | Pembeda jawaban multi-nilai; `''` untuk pertanyaan biasa. Q19: `hb_value_g_dl`/`hb_test_date`; Q20: `weight_kg`/`height_cm`/`muac_cm` |
-| `answer_code` | text/null | Kode jawaban stabil |
+| `answer_code` | text/null | Kode jawaban stabil dari kontrak (contoh: `ya`, `belum`, `setiap_hari`, `belum_menstruasi`) |
 | `answer_text` | text/null | Untuk isian angka/teks yang diperlukan |
 | `numeric_value` | numeric/null | Usia/Hb/antropometri bila sesuai |
 | `unit` | text/null | g/dL, kg, cm |
@@ -179,6 +182,7 @@ auth.users 1---N ttd_logs
 - `profiles`: pengguna hanya membaca/mengubah profil sendiri.
 - `screening_sessions`: pengguna hanya mengakses sesi miliknya.
 - `screening_answers`: akses hanya melalui kepemilikan sesi.
+- `private.submit_screening`: RPC security definer; otorisasi pemilik dilakukan di backend sebelum dipanggil (service role), dan RPC tidak diekspos ke `anon`/`authenticated`.
 - `screening_results` dan `screening_explanations`: pemilik sesi dapat membaca miliknya. Admin **tidak** diberi policy baca langsung; akses admin melalui backend Cloudflare Functions yang memverifikasi JWT/role dan menulis audit sebelum membaca data.
 - `ttd_schedules`/`ttd_logs`: hanya pemilik.
 - `educational_contents`: konten published dapat dibaca publik; perubahan hanya admin/super_admin (role editor tidak digunakan).
@@ -193,6 +197,7 @@ auth.users 1---N ttd_logs
 
 - Index `screening_sessions(user_id, submitted_at desc)`.
 - Index `screening_answers(session_id, question_number)`.
+- Partial unique index `screening_sessions(user_id, client_request_id) where client_request_id is not null` (idempotensi submit).
 - Index `ttd_logs(user_id, logged_date desc)`.
 - Partial unique index `account_deletion_requests(user_id) where status = 'pending'` dan index `(status, requested_at desc)`.
 - Index pada kolom filter admin yang benar-benar digunakan.

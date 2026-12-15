@@ -12,6 +12,9 @@ import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { ProfilePage } from '../pages/ProfilePage'
 import { RegisterPage } from '../pages/RegisterPage'
+import { ScreeningDetailPage } from '../pages/ScreeningDetailPage'
+import { ScreeningHistoryPage } from '../pages/ScreeningHistoryPage'
+import { ScreeningPage } from '../pages/ScreeningPage'
 
 export function AppRoutes() {
   return (
@@ -31,6 +34,9 @@ export function AppRoutes() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="education" element={<EducationPage />} />
+            <Route path="screening" element={<ScreeningPage />} />
+            <Route path="screening/history" element={<ScreeningHistoryPage />} />
+            <Route path="screening/history/:id" element={<ScreeningDetailPage />} />
           </Route>
         </Route>
       </Routes>

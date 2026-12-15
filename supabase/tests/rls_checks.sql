@@ -597,6 +597,94 @@ end $$;
 
 reset role;
 
+-- ============================================================
+-- private.submit_screening: atomik, idempoten, isolasi pengguna
+-- ============================================================
+do $$
+declare
+  v_id uuid;
+  v_dup uuid;
+  v_b_id uuid;
+  v_answers jsonb;
+  v_n int;
+begin
+  v_answers := jsonb_build_array(
+    jsonb_build_object('question_number', 1, 'sub_field', '', 'answer_code', null,
+                       'answer_text', null, 'numeric_value', 14, 'unit', 'tahun'),
+    jsonb_build_object('question_number', 2, 'sub_field', '', 'answer_code', 'ya',
+                       'answer_text', 'Ya', 'numeric_value', null, 'unit', null),
+    jsonb_build_object('question_number', 3, 'sub_field', '', 'answer_code', 'first_menstruation_age',
+                       'answer_text', null, 'numeric_value', 12, 'unit', 'tahun'),
+    jsonb_build_object('question_number', 4, 'sub_field', '', 'answer_code', 'tidak_pernah',
+                       'answer_text', 'Tidak pernah', 'numeric_value', null, 'unit', null)
+  );
+
+  v_id := private.submit_screening(
+    current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+    '00000000-0000-4000-8000-000000000101', v_answers
+  );
+  if v_id is null then raise exception 'FAIL submit: id tidak dikembalikan'; end if;
+
+  select count(*) into v_n from public.screening_answers
+  where session_id = v_id;
+  if v_n <> 4 then raise exception 'FAIL submit: jumlah jawaban % (harus 4)', v_n; end if;
+
+  select count(*) into v_n from public.screening_sessions
+  where id = v_id and status = 'submitted' and submitted_at is not null;
+  if v_n <> 1 then raise exception 'FAIL submit: sesi bukan submitted'; end if;
+
+  v_dup := private.submit_screening(
+    current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+    '00000000-0000-4000-8000-000000000101', v_answers
+  );
+  if v_dup <> v_id then raise exception 'FAIL submit: idempotensi gagal'; end if;
+
+  select count(*) into v_n from public.screening_answers
+  where session_id = v_id;
+  if v_n <> 4 then raise exception 'FAIL submit: jawaban terduplikasi pada pengiriman ulang'; end if;
+
+  v_b_id := private.submit_screening(
+    current_setting('hemosys.user_b')::uuid, '1.0', '0.0-pending',
+    '00000000-0000-4000-8000-000000000102', v_answers
+  );
+  if v_b_id = v_id then raise exception 'FAIL submit: sesi pengguna lain memakai id yang sama'; end if;
+
+  begin
+    v_id := private.submit_screening(
+      current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending', null, v_answers
+    );
+    raise exception 'FAIL submit: client_request_id null diterima';
+  exception when check_violation then null;
+  end;
+
+  raise notice 'PASS submit: atomik, idempoten, terisolasi per pengguna';
+end $$;
+
+-- Klien (authenticated) tidak boleh memanggil RPC langsung.
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_a'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+declare
+  v_id uuid;
+begin
+  begin
+    v_id := private.submit_screening(
+      current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+      '00000000-0000-4000-8000-000000000103', '[]'::jsonb
+    );
+    raise exception 'FAIL submit: authenticated bisa memanggil RPC langsung';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'PASS submit: RPC tidak diekspos ke klien';
+end $$;
+
+reset role;
+
 do $$ begin raise notice 'SEMUA PEMERIKSAAN RLS LULUS'; end $$;
 
 rollback;

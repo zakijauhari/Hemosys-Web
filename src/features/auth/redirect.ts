@@ -1,8 +1,15 @@
-const ALLOWED_RETURN_PATHS = new Set([
+const ALLOWED_EXACT_PATHS = new Set([
   '/dashboard',
   '/profile',
   '/education',
+  '/screening',
+  '/screening/history',
 ])
+
+// Detail skrining memakai UUID dari backend; path lain di bawah prefix ini
+// tidak diizinkan menjadi tujuan redirect.
+const SCREENING_DETAIL_PATH =
+  /^\/screening\/history\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
 /**
  * Only same-origin application paths are accepted. External URLs, protocol
@@ -19,7 +26,13 @@ export function getSafeReturnPath(state: unknown): string | null {
   try {
     const url = new URL(from, 'https://hemosys.invalid')
     if (url.origin !== 'https://hemosys.invalid') return null
-    if (!ALLOWED_RETURN_PATHS.has(url.pathname)) return null
+    if (url.username || url.password) return null
+    if (
+      !ALLOWED_EXACT_PATHS.has(url.pathname) &&
+      !SCREENING_DETAIL_PATH.test(url.pathname)
+    ) {
+      return null
+    }
     return `${url.pathname}${url.search}${url.hash}`
   } catch {
     return null

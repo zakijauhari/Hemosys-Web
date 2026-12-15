@@ -10,7 +10,8 @@ export const publicNavigation: NavItem[] = [
 ]
 
 export const appNavigation: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard' },
-  { to: '/education', label: 'Edukasi' },
-  { to: '/profile', label: 'Profil' },
+  { to: '/dashboard', label: 'Dashboard', end: true },
+  { to: '/screening', label: 'Skrining', end: true },
+  { to: '/screening/history', label: 'Riwayat Skrining' },
+  { to: '/profile', label: 'Profil', end: true },
 ]
