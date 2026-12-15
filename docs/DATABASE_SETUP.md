@@ -1,7 +1,7 @@
 # Database HEMOSYS — Setup dan Verifikasi
 
-**Status:** draft Tahap 3 + age band & account deletion (migrasi 0005). Migrasi
-**belum dijalankan** ke proyek Supabase Cloud.
+**Status:** draft Tahap 3 + age band/account deletion + submit atomik
+(migrasi 0007). Migrasi **belum dijalankan** ke proyek Supabase Cloud.
 
 ## 1. File
 
@@ -15,6 +15,10 @@ supabase/
                                         consent notices, trigger profil aman
     20261214090005_age_band_and_deletion.sql
                                         age band + permintaan hapus akun
+    20261214090006_screening_submission.sql
+                                        submit atomik + idempotensi
+    20261214090007_expose_screening_rpc.sql
+                                        wrapper public.submit_screening (service_role)
   tests/
     rls_checks.sql                      skenario uji akses pengguna/admin
 functions/api/account/
@@ -37,7 +41,7 @@ tests/unit/                             unit test middleware, audit, otorisasi,
                                         reauth, transisi penghapusan
 ```
 
-Urutan wajib 0001 → 0005. Jangan mengubah migrasi yang sudah dijalankan; buat
+Urutan wajib 0001 → 0007. Jangan mengubah migrasi yang sudah dijalankan; buat
 migrasi baru. Migrasi 0004 sengaja gagal bila `consent_records` sudah berisi
 data (butuh backfill manual).
 
@@ -86,23 +90,29 @@ Catatan desain:
 - `ttd_logs` unik per `(user_id, logged_date)`. Konsekuensi bila program
   membutuhkan lebih dari satu pencatatan per hari dibahas di
   `docs/PENDING_DECISIONS.md`.
+- `private.submit_screening` adalah implementasi inti. `public.submit_screening`
+  adalah wrapper `SECURITY DEFINER` dengan `search_path = ''`; EXECUTE hanya
+  untuk `service_role`, bukan `anon`/`authenticated`. Schema `private` tidak
+  diekspos ke PostgREST.
 
 ## 3. Cara menjalankan migrasi
 
 ### Opsi A — Supabase CLI (disarankan)
 
 ```bash
-npx supabase login
-npx supabase link --project-ref <PROJECT_REF>
-npx supabase db push
+npx --yes supabase@2.122.1 login
+npx --yes supabase@2.122.1 link --project-ref <PROJECT_REF>
+npx --yes supabase@2.122.1 db push --dry-run --linked
+npx --yes supabase@2.122.1 db push --linked
 ```
 
 `db push` menerapkan file di `supabase/migrations` sesuai urutan nama file dan
-mencatat riwayat migrasi. Tidak memerlukan Docker.
+mencatat riwayat migrasi. Tidak memerlukan Docker. Jalankan `--dry-run` dan
+tinjau hasilnya sebelum push sebenarnya.
 
 ### Opsi B — SQL Editor
 
-Salin isi setiap file secara berurutan (0001 sampai 0005) ke SQL Editor proyek
+Salin isi setiap file secara berurutan (0001 sampai 0007) ke SQL Editor proyek
 Supabase, satu per satu. Berhenti jika ada error.
 
 ### Opsi C — psql
@@ -113,7 +123,9 @@ psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
   -f supabase/migrations/20261214090002_rls_policies.sql \
   -f supabase/migrations/20261214090003_seed_demo_content.sql \
   -f supabase/migrations/20261214090004_hardening_p0.sql \
-  -f supabase/migrations/20261214090005_age_band_and_deletion.sql
+  -f supabase/migrations/20261214090005_age_band_and_deletion.sql \
+  -f supabase/migrations/20261214090006_screening_submission.sql \
+  -f supabase/migrations/20261214090007_expose_screening_rpc.sql
 ```
 
 Gunakan connection string database (bukan anon key). Jangan pernah
@@ -134,11 +146,24 @@ order by tablename, policyname;
 
 -- helper role tidak boleh ada di public
 select to_regprocedure('public.is_admin()'), to_regprocedure('private.is_admin()');
+
+-- wrapper RPC: hanya service_role
+select
+  has_function_privilege('service_role',
+    'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute')
+    as service_role_can_execute,
+  has_function_privilege('anon',
+    'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute')
+    as anon_can_execute,
+  has_function_privilege('authenticated',
+    'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute')
+    as authenticated_can_execute;
 ```
 
 Ekspektasi: 14 tabel (termasuk `consent_notices`, `profile_age_bands`,
 `account_deletion_requests`), semuanya `rowsecurity = true`;
-`public.is_admin()` null; `private.is_admin()` ada.
+`public.is_admin()` null; `private.is_admin()` ada; wrapper RPC
+`true/false/false`.
 
 ## 5. Consent notices (wajib sebelum consent dapat dicatat)
 
@@ -267,14 +292,15 @@ Skenario yang diuji:
 
 ## 9. Checklist pengujian di Supabase nyata (wajib sebelum rilis)
 
-1. Terapkan 0001–0005 pada proyek test baru; pastikan tidak ada error.
+1. Terapkan 0001–0007 pada proyek test baru; pastikan tidak ada error.
 2. Signup email/password → profil otomatis (trigger) terbentuk; metadata
    `display_name` panjang/spasi tidak menggagalkan signup.
 3. Jalankan `supabase/tests/rls_checks.sql` dengan 4 akun nyata di SQL Editor.
 4. Uji via PostgREST memakai JWT asli tiap akun: A/B isolasi data, admin tidak
    bisa membaca data personal langsung, anon hanya konten published + notis.
-5. Pastikan helper `private.*` tidak terekspos RPC; tidak ada RPC publik baru
-   yang membocorkan data. Cek Supabase Security/Performance Advisors.
+5. Pastikan helper `private.*` tidak terekspos RPC; satu-satunya RPC publik
+   adalah `public.submit_screening` wrapper yang hanya dapat dieksekusi
+   `service_role`. Cek Supabase Security/Performance Advisors.
 6. Uji endpoint Cloudflare Functions: tanpa token (401), token non-admin (403),
    admin (200 + baris audit), audit DB gagal (500, tidak ada data).
 7. Verifikasi `admin_audit_logs`: baris tercipta sebelum data dibaca; metadata

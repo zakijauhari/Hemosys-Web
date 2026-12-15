@@ -49,7 +49,7 @@ Otorisasi tambahan:
 - Eksekusi penghapusan memakai Auth Admin API dari backend; tidak ada cron/auto-delete. Operasi idempotent; bila Auth berhasil tetapi update status gagal, status tetap `approved` dan direkonsiliasi manual oleh super_admin.
 
 Data skrining (Stage 4.4):
-- `POST /api/screenings`: pemilik hanya ditentukan dari `requireUser`; `user_id` dari body ditolak, dan kontrak jawaban divalidasi penuh di server (tipe, kode pilihan, Q1–Q18 wajib, Q19–Q20 opsional/parsial, key tidak dikenal ditolak). Penyimpanan memakai RPC `private.submit_screening` (security definer, idempoten per `client_request_id`) agar sesi + jawaban tersimpan atomik dan tidak terjadi duplikasi akibat pengiriman ulang.
+- `POST /api/screenings`: pemilik hanya ditentukan dari `requireUser`; `user_id` dari body ditolak, dan kontrak jawaban divalidasi penuh di server (tipe, kode pilihan, Q1–Q18 wajib, Q19–Q20 opsional/parsial, key tidak dikenal ditolak). Penyimpanan memakai wrapper publik `public.submit_screening` (security definer, `search_path = ''`, EXECUTE hanya `service_role`) yang mendelegasikan ke `private.submit_screening` (idempoten per `client_request_id`) agar sesi + jawaban tersimpan atomik dan tidak terjadi duplikasi akibat pengiriman ulang. Schema `private` tidak diekspos PostgREST.
 - `GET /api/screenings` dan `GET /api/screenings/:id`: hanya sesi dengan `user_id =` sesi aktif yang dikembalikan; detail milik pengguna lain dijawab `404` agar tidak membocorkan keberadaan data. Tidak ada audit di endpoint non-admin; jawaban kuesioner tidak pernah masuk metadata audit maupun log.
 
 Frontend akun (Stage 4.5):

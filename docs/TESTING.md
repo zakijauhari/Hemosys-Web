@@ -459,6 +459,30 @@ Batas (Stage 4.7):
   pada rute edukasi; pemecahan per artikel belum dilakukan.
 - Batas klinis Stage 4.6 (tinjauan tenaga medis formal) tetap berlaku.
 
+### Stage 5.1A.1 — persiapan kompatibilitas RPC Supabase
+
+Perubahan: migrasi `0007_expose_screening_rpc.sql` menambah
+`public.submit_screening` sebagai wrapper `SECURITY DEFINER` (`search_path = ''`)
+yang mendelegasikan ke `private.submit_screening`; EXECUTE hanya untuk
+`service_role`. Tidak ada perubahan frontend, Auth, RLS, atau kuesioner.
+
+Hasil:
+
+- `npm run check:db`: lulus untuk migrasi 0001–0007. `rls_checks.sql` kini
+  memverifikasi signature wrapper, `service_role` dapat mengeksekusi wrapper,
+  `anon`/`authenticated` ditolak untuk wrapper maupun fungsi private, `anon`
+  tidak punya USAGE schema `private`, dan atomicity/idempotensi tetap lulus.
+- `npm test` **152/152 (18 file)**, `npm run typecheck` lulus,
+  `npm run test:runtime` **41/41**, `npm run build` lulus (entry JS
+  497.09 kB / 143.80 kB gzip).
+- `supabase init` (CLI 2.122.1) menghasilkan `supabase/config.toml`; `[api].schemas`
+  hanya `public` dan `graphql_public`. `.temp`/`.branches` di-ignore di root
+  dan `supabase/.gitignore`.
+
+Batas: PGlite membuktikan grant/EXECUTE dan delegasi wrapper, tetapi bukan
+perilaku PostgREST remote. Verifikasi anon/authenticated ditolak lewat HTTP dan
+schema `private` tidak terekspos dilakukan saat staging terhubung (Stage 5.1B).
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:
@@ -468,5 +492,5 @@ Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus 
 - fallback AI diuji;
 - backup/restore dan penghapusan diuji (termasuk skenario Auth sukses + update
   status gagal serta rekonsiliasi);
-- migration 0001–0006 berhasil dari database kosong;
+- migration 0001–0007 berhasil dari database kosong;
 - uji beban terdokumentasi.

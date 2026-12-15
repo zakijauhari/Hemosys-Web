@@ -80,6 +80,11 @@ Stage 4.7 mengoptimalkan performa dan kualitas antarmuka tanpa mengubah logika b
 - Ukuran entry turun dari 600.50 kB (168.99 kB gzip) menjadi 497.09 kB (143.80 kB gzip); peringatan Vite >500 kB hilang. Tidak ada perubahan dependensi. `illustrations` tetap satu chunk bersama karena hanya dimuat pada rute edukasi (30.27 kB / 9.30 kB gzip); pemecahan lebih jauh dinilai tidak sepadan.
 - Fokus keyboard diperbaiki: menu seluler mengembalikan fokus ke tombol pemicu saat `Escape`, dan validasi Login/Registrasi memfokuskan isian pertama yang salah. `useDocumentTitle` kini juga memperbarui `description`, `og:title`, dan `og:description` untuk halaman publik dan mengembalikannya saat unmount; `index.html` menambah default `og:*`.
 
+Stage 5.1A.1 menyiapkan kompatibilitas Supabase Cloud tanpa menghubungkan remote:
+- `private.submit_screening` tetap menjadi implementasi atomik/idempoten. Migrasi `0007` menambah `public.submit_screening` sebagai wrapper `SECURITY DEFINER` dengan `search_path = ''`, revoke dari PUBLIC, dan EXECUTE hanya untuk `service_role`.
+- Backend tetap memanggil `client.rpc('submit_screening', ...)` memakai service-role client server-side; `p_user_id` selalu berasal dari hasil verifikasi `auth.getUser(token)`, bukan body request.
+- Schema `private` tetap tidak diekspos PostgREST (`config.toml` default: `public`, `graphql_public`).
+
 ### Backend API
 - Validasi request dan session.
 - Otorisasi role.

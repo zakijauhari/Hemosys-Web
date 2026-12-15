@@ -1,4 +1,4 @@
--- HEMOSYS — verifikasi RLS (skenario pengguna & admin), versi 0005
+-- HEMOSYS — verifikasi RLS (skenario pengguna & admin), versi 0007
 --
 -- Jalankan di database yang sudah dimigrasikan:
 --   * Supabase SQL Editor (berjalan sebagai postgres), atau
@@ -598,7 +598,8 @@ end $$;
 reset role;
 
 -- ============================================================
--- private.submit_screening: atomik, idempoten, isolasi pengguna
+-- public.submit_screening (wrapper) + private.submit_screening: atomik,
+-- idempoten, isolasi pengguna
 -- ============================================================
 do $$
 declare
@@ -619,7 +620,7 @@ begin
                        'answer_text', 'Tidak pernah', 'numeric_value', null, 'unit', null)
   );
 
-  v_id := private.submit_screening(
+  v_id := public.submit_screening(
     current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
     '00000000-0000-4000-8000-000000000101', v_answers
   );
@@ -633,7 +634,7 @@ begin
   where id = v_id and status = 'submitted' and submitted_at is not null;
   if v_n <> 1 then raise exception 'FAIL submit: sesi bukan submitted'; end if;
 
-  v_dup := private.submit_screening(
+  v_dup := public.submit_screening(
     current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
     '00000000-0000-4000-8000-000000000101', v_answers
   );
@@ -643,14 +644,14 @@ begin
   where session_id = v_id;
   if v_n <> 4 then raise exception 'FAIL submit: jawaban terduplikasi pada pengiriman ulang'; end if;
 
-  v_b_id := private.submit_screening(
+  v_b_id := public.submit_screening(
     current_setting('hemosys.user_b')::uuid, '1.0', '0.0-pending',
     '00000000-0000-4000-8000-000000000102', v_answers
   );
   if v_b_id = v_id then raise exception 'FAIL submit: sesi pengguna lain memakai id yang sama'; end if;
 
   begin
-    v_id := private.submit_screening(
+    v_id := public.submit_screening(
       current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending', null, v_answers
     );
     raise exception 'FAIL submit: client_request_id null diterima';
@@ -660,7 +661,106 @@ begin
   raise notice 'PASS submit: atomik, idempoten, terisolasi per pengguna';
 end $$;
 
--- Klien (authenticated) tidak boleh memanggil RPC langsung.
+-- ============================================================
+-- RPC wrapper: signature, grant, dan implementasi private
+-- ============================================================
+-- PostgREST hanya mengekspos schema public. Pemeriksaan lokal di bawah
+-- membuktikan klien tidak punya EXECUTE/USAGE; verifikasi exposed schema
+-- dilakukan di staging (Stage 5.1B).
+do $$
+begin
+  if to_regprocedure('public.submit_screening(uuid,text,text,uuid,jsonb)') is null then
+    raise exception 'FAIL rpc: wrapper publik tidak ada';
+  end if;
+  if to_regprocedure('private.submit_screening(uuid,text,text,uuid,jsonb)') is null then
+    raise exception 'FAIL rpc: implementasi private hilang';
+  end if;
+
+  if not has_function_privilege(
+    'service_role', 'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute'
+  ) then
+    raise exception 'FAIL rpc: service_role tidak punya EXECUTE wrapper';
+  end if;
+  if has_function_privilege(
+    'anon', 'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute'
+  ) then
+    raise exception 'FAIL rpc: anon punya EXECUTE wrapper';
+  end if;
+  if has_function_privilege(
+    'authenticated', 'public.submit_screening(uuid,text,text,uuid,jsonb)', 'execute'
+  ) then
+    raise exception 'FAIL rpc: authenticated punya EXECUTE wrapper';
+  end if;
+
+  if has_function_privilege(
+    'anon', 'private.submit_screening(uuid,text,text,uuid,jsonb)', 'execute'
+  ) then
+    raise exception 'FAIL rpc: anon punya EXECUTE private';
+  end if;
+  if has_function_privilege(
+    'authenticated', 'private.submit_screening(uuid,text,text,uuid,jsonb)', 'execute'
+  ) then
+    raise exception 'FAIL rpc: authenticated punya EXECUTE private';
+  end if;
+  if has_schema_privilege('anon', 'private', 'usage') then
+    raise exception 'FAIL rpc: anon punya USAGE schema private';
+  end if;
+
+  raise notice 'PASS rpc: wrapper publik terbatas; private tidak dapat dieksekusi klien';
+end $$;
+
+-- service_role benar-benar dapat mengeksekusi wrapper.
+set local role service_role;
+
+do $$
+declare
+  v_id uuid;
+begin
+  v_id := public.submit_screening(
+    current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+    '00000000-0000-4000-8000-000000000105',
+    jsonb_build_array(
+      jsonb_build_object('question_number', 1, 'sub_field', '',
+                         'numeric_value', 14, 'unit', 'tahun')
+    )
+  );
+  if v_id is null then
+    raise exception 'FAIL rpc: service_role gagal mengeksekusi wrapper';
+  end if;
+end $$;
+
+reset role;
+
+do $$
+begin
+  if not exists (
+    select 1 from public.screening_sessions
+    where client_request_id = '00000000-0000-4000-8000-000000000105'
+  ) then
+    raise exception 'FAIL rpc: sesi dari wrapper service_role tidak tersimpan';
+  end if;
+  raise notice 'PASS rpc: service_role dapat mengeksekusi wrapper';
+end $$;
+
+-- anon tidak boleh mengeksekusi wrapper.
+set local role anon;
+
+do $$
+begin
+  begin
+    perform public.submit_screening(
+      current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+      '00000000-0000-4000-8000-000000000106', '[]'::jsonb
+    );
+    raise exception 'FAIL rpc: anon bisa mengeksekusi wrapper';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'PASS rpc: anon ditolak';
+end $$;
+
+reset role;
+
+-- Klien (authenticated) tidak boleh memanggil wrapper maupun private.
 select set_config(
   'request.jwt.claims',
   json_build_object('sub', current_setting('hemosys.user_a'), 'role', 'authenticated')::text,
@@ -673,14 +773,24 @@ declare
   v_id uuid;
 begin
   begin
-    v_id := private.submit_screening(
+    v_id := public.submit_screening(
       current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
       '00000000-0000-4000-8000-000000000103', '[]'::jsonb
     );
-    raise exception 'FAIL submit: authenticated bisa memanggil RPC langsung';
+    raise exception 'FAIL submit: authenticated bisa memanggil wrapper';
   exception when insufficient_privilege then null;
   end;
-  raise notice 'PASS submit: RPC tidak diekspos ke klien';
+
+  begin
+    v_id := private.submit_screening(
+      current_setting('hemosys.user_a')::uuid, '1.0', '0.0-pending',
+      '00000000-0000-4000-8000-000000000107', '[]'::jsonb
+    );
+    raise exception 'FAIL submit: authenticated bisa memanggil private';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS submit: wrapper dan private tidak diekspos ke klien';
 end $$;
 
 reset role;

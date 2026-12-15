@@ -1,6 +1,7 @@
 # HEMOSYS — Environment Architecture & Local-First Development
 
-Status: development lokal. **Tidak ada Supabase Cloud yang dibuat/dihubungkan.**
+Status: development lokal. Proyek staging Supabase Cloud sudah dibuat, tetapi
+**belum dihubungkan dan belum ada migrasi yang diterapkan** ke remote.
 
 ## 1. Pemisahan environment
 
@@ -52,7 +53,7 @@ npm install
 cp .env.example .env.local      # isi VITE_* lokal; secret server tidak perlu
 npm run runtime:mock            # mock Supabase + Auth subset di :54321
 npm run dev                     # frontend :5173
-npm run check:db                # migration 0001–0005 dari database kosong + RLS (PGlite)
+npm run check:db                # migration 0001–0007 dari database kosong + RLS (PGlite)
 npm test                        # unit/integration test (Vitest)
 npm run typecheck               # TS strict frontend + Functions
 npm run build                   # typecheck + build produksi
@@ -115,7 +116,8 @@ npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
 - Mock `scripts/mock-supabase.mjs` juga meniru rute skrining yang diperlukan
   runtime lokal: `GET/POST /rest/v1/screening_sessions` (order/range/count),
   `GET /rest/v1/screening_answers` (urut per `question_number`/`sub_field`),
-  dan RPC `POST /rest/v1/rpc/submit_screening` (atomik + idempoten). Ada
+  dan RPC `POST /rest/v1/rpc/submit_screening` (atomik + idempoten). Di Supabase
+  nyata, RPC itu adalah wrapper publik terbatas `service_role`. Ada
   `client_request_id` khusus (`...f0`) yang membuat RPC mock gagal 500 untuk
   menguji jalan fail — khusus uji, bukan perilaku produksi.
 - Halaman profil memakai endpoint `GET/PUT /api/account/age-band` dan
