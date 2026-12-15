@@ -184,8 +184,8 @@ export function DashboardPage() {
           </span>
           <h2 className="mt-4 text-lg font-bold text-ink">Edukasi</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Jelajahi topik yang sedang disiapkan. Materi final menunggu
-            tinjauan tenaga medis.
+            Lima topik singkat tentang anemia, zat besi, gizi, menstruasi, dan
+            TTD, dengan sumber resmi dan bahasa yang ramah remaja.
           </p>
           <Link
             to="/education"

@@ -78,6 +78,8 @@ Yang benar-benar diuji lokal:
 - Logika backend yang tidak butuh jaringan: sanitasi audit, otorisasi role,
   cek reautentikasi (`auth_time`/`amr`), transisi status penghapusan,
   idempotensi/rekonsiliasi, validasi input.
+- Pusat edukasi Stage 4.6: konten statis di bundle, tanpa env var, tabel,
+  endpoint, atau layanan tambahan; dapat dibuka tanpa login pada Vite lokal.
 
 ### 3.1 Runtime lokal (Stage 3.5)
 

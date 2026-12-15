@@ -18,7 +18,7 @@ Supabase Auth + PostgreSQL           LLM explanation
         +-- profiles
         +-- screening_sessions / answers / results
         +-- TTD schedules / logs
-        +-- education content
+        +-- education content (Stage 4.6: statis di build, bukan tabel)
         +-- admin audit logs
 ```
 
@@ -35,17 +35,18 @@ Frontend tidak menyimpan secret TokenHarbor atau Supabase service-role key. Semu
 - Checklist TTD.
 - Dashboard admin.
 
-### Struktur frontend aktual (Stage 4.1–4.5)
+### Struktur frontend aktual (Stage 4.1–4.6)
 - `src/app/` — router, konfigurasi navigasi, dan shell aplikasi.
 - `src/components/layout/` — header/footer publik, header aplikasi, skip link, dan scroll restoration.
 - `src/components/ui/` — komponen presentasional kecil (tombol, kartu, badge, form field, ikon).
 - `src/features/auth/` — Supabase Auth service, provider, session state, guard, validasi, dan error mapping.
 - `src/features/screening/` — kontrak data terpusat (katalog pertanyaan + validasi + mapping baris DB), API client, model jawaban, dan ringkasan jawaban.
 - `src/features/account/` — API client akun (age band + permintaan penghapusan akun) yang memanggil endpoint `/api/account/*` dengan token sesi.
+- `src/features/education/` — konten edukasi statis bertipe (lima artikel, empat kategori, delapan sumber), helper waktu baca/pencarian, ilustrasi SVG orisinal, dan renderer blok aman.
 - `src/pages/` — halaman untuk setiap route.
 - `src/hooks/`, `src/lib/`, `src/styles/` — hook, util, dan design token.
 
-Route publik: `/` dan halaman 404. `/login` dan `/register` adalah public-only (pengguna authenticated dialihkan ke dashboard). Route aplikasi protected: `/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, `/screening/history/:id`.
+Route publik: `/`, `/education`, `/education/:slug`, dan halaman 404. `/login` dan `/register` adalah public-only (pengguna authenticated dialihkan ke dashboard). Route aplikasi protected: `/dashboard`, `/profile`, `/screening`, `/screening/history`, `/screening/history/:id`. Pengguna authenticated yang membuka halaman edukasi tetap memakai shell publik (header/footer publik), dengan tautan Dashboard di header.
 
 Stage 4.2 mengimplementasikan registrasi, login, logout, session restoration, auth listener, validasi form, error aman, loading guard, serta redirect internal terbatas. Route guard adalah kontrol UX, bukan otorisasi data; RLS dan backend tetap menjadi batas keamanan. Mock Supabase lokal menyediakan subset GoTrue untuk pengujian, bukan Auth produksi. Consent/age-band, hasil, TTD, dan admin belum diimplementasikan pada tahap ini.
 
@@ -62,8 +63,16 @@ Stage 4.5 menyelaraskan pengalaman pengguna (dashboard, profil, skrining, riwaya
 - Dashboard menampilkan nama tampilan pengguna dan mengambil ringkasan skrining sungguhan dari `GET /api/screenings` (jumlah total + sesi terakhir) dengan state loading/error/empty; tidak ada statistik atau ringkasan kesehatan yang dibuat-buat.
 - Profil mengintegrasikan akun dengan backend: data akun dari sesi, editor kelompok usia (`GET/PUT /api/account/age-band`), dan panel status penghapusan akun (`GET/POST/DELETE /api/account/deletion-request`). Kelompok usia adalah deklarasi mandiri (tanpa tanggal/tahun lahir, tidak diisi dari jawaban kuesioner, tidak memblokir akun) dan hanya diperbarui setelah respons backend sukses.
 - Alur penghapusan akun di profil: tampilkan status terakhir (pending/approved/rejected/cancelled/completed/failed), ajukan dengan frasa konfirmasi `HAPUS AKUN`, dan batalkan bila masih pending. Tidak ada persetujuan mandiri, tidak ada penghapusan dari browser, dan detail internal workflow tidak ditampilkan; batas reautentikasi backend (`403`) disampaikan apa adanya.
-- Safe redirect diperluas ke seluruh route protected yang ada: `/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, dan `/screening/history/:id` (UUID). URL eksternal/protocol-relative/kredensial tetap ditolak.
-- Navigasi aplikasi disederhanakan menjadi empat tujuan konsisten di desktop dan seluler: Dashboard, Skrining, Riwayat Skrining, Profil — dengan state aktif yang benar (Skrining hanya di `/screening`; Riwayat Skrining juga di detail).
+- Safe redirect memuat tujuan internal yang diizinkan: `/dashboard`, `/profile`, `/education`, `/screening`, `/screening/history`, dan `/screening/history/:id` (UUID). `/education` kini publik, tetapi tetap diizinkan sebagai tujuan redirect internal yang aman. URL eksternal/protocol-relative/kredensial tetap ditolak.
+- Navigasi aplikasi memuat lima tujuan konsisten di desktop dan seluler: Dashboard, Skrining, Riwayat Skrining, Edukasi, Profil — dengan state aktif yang benar (Skrining hanya di `/screening`; Riwayat Skrining juga di detail; Edukasi juga di detail artikel).
+
+Stage 4.6 mempublikasikan pusat edukasi statis:
+
+- `/education` dan `/education/:slug` berada di `PublicLayout`, sehingga dapat dibaca tanpa login. Pengguna authenticated tetap melihat tautan Dashboard; tautan skrining tetap tersedia di pusat edukasi dan di akhir setiap artikel.
+- Konten berada di `src/features/education/content.ts` sebagai data TypeScript bertipe: lima artikel, empat kategori, dan delapan sumber resmi (WHO, Kemenkes RI, UNICEF) dengan tanggal publikasi/akses. Tidak ada CMS, dashboard admin konten, CRUD, endpoint API, migration, atau tabel database baru.
+- Pusat edukasi menyediakan artikel unggulan, filter kategori dengan state aktif, kartu artikel, waktu baca yang dihitung dari isi, sumber per artikel, dan artikel terkait. Detail artikel merender blok teks/list/callout/FAQ sebagai komponen React tanpa `dangerouslySetInnerHTML`.
+- Ilustrasi dibuat sebagai SVG orisinal di `src/features/education/illustrations.tsx`; tidak ada aset eksternal atau hotlinking. Semua halaman memakai design token dan komponen UI yang sudah ada.
+- Konten menjelaskan anemia, zat besi, gizi seimbang, menstruasi, dan TTD secara edukatif tanpa diagnosis, ambang Hb, dosis pribadi, atau klaim pengobatan. Batas ini dinyatakan di pusat edukasi dan di setiap artikel.
 
 ### Backend API
 - Validasi request dan session.

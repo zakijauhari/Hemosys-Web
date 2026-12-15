@@ -6,6 +6,7 @@ import { AuthProvider } from '../features/auth/AuthProvider'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { PublicOnlyRoute } from '../features/auth/PublicOnlyRoute'
 import { DashboardPage } from '../pages/DashboardPage'
+import { EducationArticlePage } from '../pages/EducationArticlePage'
 import { EducationPage } from '../pages/EducationPage'
 import { LandingPage } from '../pages/LandingPage'
 import { LoginPage } from '../pages/LoginPage'
@@ -23,6 +24,8 @@ export function AppRoutes() {
       <Routes>
         <Route element={<PublicLayout />}>
           <Route index element={<LandingPage />} />
+          <Route path="education" element={<EducationPage />} />
+          <Route path="education/:slug" element={<EducationArticlePage />} />
           <Route element={<PublicOnlyRoute />}>
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
@@ -33,7 +36,6 @@ export function AppRoutes() {
           <Route element={<AppLayout />}>
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
-            <Route path="education" element={<EducationPage />} />
             <Route path="screening" element={<ScreeningPage />} />
             <Route path="screening/history" element={<ScreeningHistoryPage />} />
             <Route path="screening/history/:id" element={<ScreeningDetailPage />} />

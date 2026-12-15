@@ -370,6 +370,57 @@ Batas (Stage 4.5):
 - Mock tidak memverifikasi signature JWT; seluruh hasil di atas bukan bukti
   perilaku produksi Supabase.
 
+### 7h. Pusat edukasi statis (Stage 4.6)
+
+Implementasi yang diuji:
+
+- `/education` dan `/education/:slug` berada di `PublicLayout`: dapat dibuka
+  tanpa login, dan pengguna authenticated tetap melihat tautan Dashboard.
+- Konten statis bertipe di `src/features/education/`: lima artikel, empat
+  kategori, delapan sumber resmi (WHO, Kemenkes RI, UNICEF), helper waktu
+  baca/pencarian/artikel terkait, lima ilustrasi SVG orisinal, dan renderer
+  blok (heading, paragraf, list, callout, FAQ `details`/`summary`) tanpa
+  `dangerouslySetInnerHTML`.
+- Pusat edukasi: artikel unggulan, filter kategori dengan `aria-pressed`,
+  kartu artikel, waktu baca, CTA skrining, dan disclaimer. Detail artikel:
+  sumber dengan tautan eksternal `target="_blank" rel="noreferrer"`, artikel
+  terkait, CTA skrining, dan fallback slug tidak dikenal.
+- Navigasi aplikasi kini lima tujuan (Dashboard, Skrining, Riwayat Skrining,
+  Edukasi, Profil); kartu Edukasi di dashboard diperbarui agar tidak lagi
+  menyebut materi “sedang disiapkan”.
+
+Hasil:
+
+- Unit/component (`jsdom`): `npm test` kini **149 test / 16 file**.
+  `education.test.tsx` menambah 11 test: integritas lima artikel/slug/kategori,
+  kelengkapan sumber HTTPS + tanggal akses, waktu baca wajar, tidak ada HTML
+  mentah, artikel terkait tanpa duplikasi, slug tidak dikenal, filter kategori,
+  CTA skrining, isi/sumber/FAQ artikel, dan fallback 404. `navigation.test.tsx`
+  diperbarui ke lima tujuan + state aktif Edukasi di pusat dan detail artikel.
+- `npm run typecheck`, `npm run build`, `npm run check:db`, dan
+  `npm run test:runtime` (**41/41**) lulus. Tidak ada migration, endpoint,
+  tabel, atau environment variable baru. Build: JS 600.50 kB (168.99 kB gzip),
+  CSS 36.84 kB (7.29 kB gzip); peringatan ukuran chunk tetap sama.
+- Browser lokal (Vite `:5173` + mock `:54321` + Pages `:8788`): tanpa login,
+  `/education` dan artikel tampil dengan header publik (Masuk/Daftar); CTA
+  skrining mengarah ke login; filter TTD menyisakan satu artikel; FAQ dapat
+  dibuka; tautan sumber memakai tab baru; slug tidak dikenal menampilkan
+  fallback; pengguna authenticated melihat tautan Dashboard dan Edukasi di
+  navigasi aplikasi. Tidak ada overflow horizontal pada 1440×900, 1280×900,
+  390×844, dan 320×700, serta 0 error console setelah mock/Pages aktif.
+- Build `dist` yang disajikan Wrangler `:8788` mengembalikan `200` untuk
+  `/education`, detail artikel, dan slug tidak dikenal (SPA fallback).
+
+Batas (Stage 4.6):
+
+- Konten adalah data statis di bundle; perubahan artikel memerlukan perubahan
+  kode dan build/deploy ulang. Tidak ada CMS, alur editorial, atau tabel konten.
+- Sumber sudah ditautkan dan klaim utama diperiksa, tetapi konten belum melalui
+  tinjauan tenaga medis formal. Tinjauan itu tetap menjadi syarat rilis.
+- Tanggal akses sumber tercatat 15 Desember 2026; tautan eksternal dapat berubah
+  setelah tanggal tersebut.
+- Pencarian artikel, penanda baca, dan personalisasi belum tersedia.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:

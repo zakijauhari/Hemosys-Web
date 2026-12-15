@@ -23,11 +23,12 @@ afterEach(() => {
 })
 
 describe('navigasi aplikasi', () => {
-  it('hanya memuat empat tujuan yang disepakati', () => {
+  it('memuat lima tujuan termasuk edukasi', () => {
     expect(appNavigation.map((item) => item.label)).toEqual([
       'Dashboard',
       'Skrining',
       'Riwayat Skrining',
+      'Edukasi',
       'Profil',
     ])
   })
@@ -62,5 +63,16 @@ describe('navigasi aplikasi', () => {
     renderAt('/profile')
     expect(currentPage('Profil')).toBe('page')
     expect(currentPage('Dashboard')).toBeNull()
+  })
+
+  it('menandai Edukasi pada pusat edukasi dan artikel', () => {
+    renderAt('/education')
+    expect(currentPage('Edukasi')).toBe('page')
+    expect(currentPage('Skrining')).toBeNull()
+
+    cleanup()
+    renderAt('/education/mengenal-anemia')
+    expect(currentPage('Edukasi')).toBe('page')
+    expect(currentPage('Skrining')).toBeNull()
   })
 })
