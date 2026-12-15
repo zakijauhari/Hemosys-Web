@@ -516,6 +516,17 @@ tidak berubah telah diverifikasi.
   AI **belum dibuat** sampai kontrak provider dan aturan klinis disetujui.
 - Tidak ada API key/provider nyata yang dipanggil.
 
+### Stage 6.2.1 — Penyelarasan kuesioner dengan sumber
+
+- `QUESTIONNAIRE_QUESTIONS` diselaraskan dengan `kuesioner sirani 1.docx`
+  (redaksi, urutan, opsi, lima bagian, Q4–Q7, Q8–Q13, Q15).
+- Q11 dan Q13 memakai skala `Tidak pernah / Kadang-kadang / Sering`.
+- `QUESTIONNAIRE_VERSION` dinaikkan ke `1.1`; sesi lama `1.0` ditampilkan
+  sebagai jawaban mentah, bukan dipetakan ke pertanyaan baru.
+- Payload `q1`–`q20` dan sub-field Q19/Q20 tidak berubah strukturnya.
+- Total unit/component: **185 test / 23 file**; typecheck, test, build lulus.
+- Tidak ada perubahan schema, migration, RLS, staging, atau scoring/AI.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:

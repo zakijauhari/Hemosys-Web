@@ -441,7 +441,7 @@ function MeasurementQuestionCard({
         />
         <DecimalField
           id="q20-lila"
-          label="Lingkar lengan atas (cm)"
+          label="Lingkar lengan atas (LILA) (cm)"
           value={answers.q20.lilaCm}
           error={errors.q20Lila}
           onChange={(value) => onChange('lilaCm', value)}
@@ -898,6 +898,11 @@ export function ScreeningPage() {
                 >
                   {currentStep?.title}
                 </h2>
+                {currentSection?.instruction ? (
+                  <p className="mt-2 text-sm leading-relaxed text-muted">
+                    {currentSection.instruction}
+                  </p>
+                ) : null}
               </div>
 
               {QUESTIONNAIRE_QUESTIONS.filter(

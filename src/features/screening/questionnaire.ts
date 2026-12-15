@@ -54,9 +54,9 @@ export interface QuestionnaireAnswers {
   q8: FoodFrequency | null
   q9: FoodFrequency | null
   q10: FoodFrequency | null
-  q11: YesNoAnswer | null
+  q11: SymptomFrequency | null
   q12: YesNoAnswer | null
-  q13: YesNoAnswer | null
+  q13: SymptomFrequency | null
   q14: MenstrualAnswer | null
   q15: MenstrualAnswer | null
   q16: TtdReceivedAnswer | null
@@ -129,6 +129,7 @@ export interface QuestionnaireSection {
   title: string
   shortLabel: string
   questionNumbers: readonly QuestionNumber[]
+  instruction?: string
 }
 
 const neverOptions: readonly Choice[] = [
@@ -165,9 +166,11 @@ export const QUESTION_SECTIONS: readonly QuestionnaireSection[] = [
   },
   {
     id: 'B',
-    title: 'Keluhan',
+    title: 'Keluhan yang Dirasakan',
     shortLabel: 'Keluhan',
     questionNumbers: [4, 5, 6, 7],
+    instruction:
+      'Dalam 1 bulan terakhir, apakah kamu mengalami keluhan berikut?',
   },
   {
     id: 'C',
@@ -203,7 +206,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'A',
     kind: 'single',
     field: 'q2',
-    text: 'Apakah kamu sudah pernah menstruasi?',
+    text: 'Apakah kamu sudah mengalami menstruasi?',
     required: true,
     options: [
       { value: 'ya', label: 'Ya' },
@@ -215,17 +218,16 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'A',
     kind: 'firstMenstruation',
     field: 'q3',
-    text: 'Jika sudah, pada usia berapa kamu pertama kali menstruasi?',
+    text: 'Kapan pertama kali kamu mengalami menstruasi?',
     required: true,
-    helper:
-      'Pilih "Belum menstruasi" atau isi usia pertama menstruasi. Jawaban tidak diubah otomatis saat jawaban Q2 berubah.',
+    helper: 'Pilih "Belum menstruasi" atau isi usia pertama menstruasi.',
   },
   {
     number: 4,
     section: 'B',
     kind: 'single',
     field: 'q4',
-    text: 'Dalam 3 bulan terakhir, seberapa sering kamu merasa lelah atau lemah?',
+    text: 'Merasa cepat lelah saat melakukan kegiatan sehari-hari.',
     required: true,
     options: neverOptions,
   },
@@ -234,7 +236,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'B',
     kind: 'single',
     field: 'q5',
-    text: 'Dalam 3 bulan terakhir, seberapa sering kamu merasa pusing?',
+    text: 'Merasa lemas atau kurang bertenaga.',
     required: true,
     options: neverOptions,
   },
@@ -243,7 +245,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'B',
     kind: 'single',
     field: 'q6',
-    text: 'Dalam 3 bulan terakhir, seberapa sering kamu terlihat pucat?',
+    text: 'Sering merasa pusing atau sakit kepala.',
     required: true,
     options: neverOptions,
   },
@@ -252,7 +254,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'B',
     kind: 'single',
     field: 'q7',
-    text: 'Dalam 3 bulan terakhir, seberapa sering kamu sulit berkonsentrasi saat belajar atau beraktivitas?',
+    text: 'Sulit berkonsentrasi saat belajar atau beraktivitas.',
     required: true,
     options: neverOptions,
   },
@@ -261,7 +263,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'C',
     kind: 'single',
     field: 'q8',
-    text: 'Seberapa sering kamu mengonsumsi makanan pokok (nasi, jagung, ubi, roti, atau sumber karbohidrat lain)?',
+    text: 'Seberapa sering kamu mengonsumsi lauk sumber protein hewani, seperti ikan, ayam, daging, atau telur?',
     required: true,
     options: foodOptions,
   },
@@ -270,7 +272,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'C',
     kind: 'single',
     field: 'q9',
-    text: 'Seberapa sering kamu mengonsumsi protein hewani (daging, ayam, ikan, telur, atau susu)?',
+    text: 'Seberapa sering kamu mengonsumsi sayuran?',
     required: true,
     options: foodOptions,
   },
@@ -279,7 +281,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'C',
     kind: 'single',
     field: 'q10',
-    text: 'Seberapa sering kamu mengonsumsi sayuran berdaun hijau (bayam, kangkung, daun singkong, atau sejenisnya)?',
+    text: 'Seberapa sering kamu mengonsumsi buah?',
     required: true,
     options: foodOptions,
   },
@@ -288,16 +290,16 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'C',
     kind: 'single',
     field: 'q11',
-    text: 'Apakah kamu sering mengonsumsi teh atau kopi bersamaan dengan makan?',
+    text: 'Apakah kamu sering melewatkan waktu makan utama (sarapan, makan siang, atau makan malam)?',
     required: true,
-    options: yesNoOptions,
+    options: neverOptions,
   },
   {
     number: 12,
     section: 'C',
     kind: 'single',
     field: 'q12',
-    text: 'Apakah kamu mengonsumsi Tablet Tambah Darah (TTD)?',
+    text: 'Apakah kamu pernah membatasi makan secara berlebihan untuk menurunkan berat badan?',
     required: true,
     options: yesNoOptions,
   },
@@ -306,16 +308,16 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'C',
     kind: 'single',
     field: 'q13',
-    text: 'Apakah kamu mengonsumsi suplemen zat besi selain TTD?',
+    text: 'Seberapa sering kamu minum teh atau kopi berdekatan dengan waktu makan?',
     required: true,
-    options: yesNoOptions,
+    options: neverOptions,
   },
   {
     number: 14,
     section: 'D',
     kind: 'single',
     field: 'q14',
-    text: 'Apakah menstruasi kamu teratur dalam 3 bulan terakhir?',
+    text: 'Apakah menstruasimu biasanya datang secara teratur?',
     required: true,
     options: menstrualOptions,
   },
@@ -324,7 +326,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'D',
     kind: 'single',
     field: 'q15',
-    text: 'Apakah menstruasi kamu berlangsung lebih dari 7 hari?',
+    text: 'Apakah darah menstruasimu biasanya terasa lebih banyak atau berlangsung lebih lama dibanding biasanya?',
     required: true,
     options: menstrualOptions,
   },
@@ -333,7 +335,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'D',
     kind: 'single',
     field: 'q16',
-    text: 'Apakah kamu pernah menerima Tablet Tambah Darah (TTD)?',
+    text: 'Apakah kamu pernah menerima Tablet Tambah Darah (TTD) dari sekolah atau fasilitas kesehatan?',
     required: true,
     options: [
       { value: 'ya', label: 'Ya' },
@@ -346,10 +348,8 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'D',
     kind: 'single',
     field: 'q17',
-    text: 'Jika pernah, seberapa rutin kamu mengonsumsi TTD?',
+    text: 'Jika pernah menerima TTD, seberapa sering kamu meminumnya sesuai anjuran yang diberikan?',
     required: true,
-    helper:
-      'Jawaban ini tidak diubah otomatis berdasarkan pertanyaan tentang penerimaan TTD.',
     options: [
       { value: 'selalu_rutin', label: 'Selalu/rutin' },
       { value: 'kadang_kadang', label: 'Kadang-kadang' },
@@ -365,7 +365,7 @@ export const QUESTIONNAIRE_QUESTIONS: readonly QuestionnaireQuestion[] = [
     section: 'E',
     kind: 'single',
     field: 'q18',
-    text: 'Apakah kamu pernah melakukan pemeriksaan Hb (hemoglobin)?',
+    text: 'Apakah kamu pernah menjalani pemeriksaan hemoglobin (Hb)?',
     required: true,
     options: [
       { value: 'ya', label: 'Ya' },
@@ -527,7 +527,7 @@ export function formatQuestionAnswer(
 // ============================================================
 
 export const QUESTIONNAIRE_CODE = 'SIRANI'
-export const QUESTIONNAIRE_VERSION = '1.0'
+export const QUESTIONNAIRE_VERSION = '1.1'
 export const RULESET_VERSION_PENDING = '0.0-pending'
 
 export const REQUIRED_MESSAGE = 'Yuk, isi pertanyaan ini terlebih dahulu.'
@@ -544,9 +544,9 @@ export interface QuestionnaireSubmission {
   q8: FoodFrequency | null
   q9: FoodFrequency | null
   q10: FoodFrequency | null
-  q11: YesNoAnswer | null
+  q11: SymptomFrequency | null
   q12: YesNoAnswer | null
-  q13: YesNoAnswer | null
+  q13: SymptomFrequency | null
   q14: MenstrualAnswer | null
   q15: MenstrualAnswer | null
   q16: TtdReceivedAnswer | null
@@ -684,9 +684,9 @@ const SINGLE_QUESTION_CODES: Record<
   8: ['setiap_hari', 'tiga_enam_kali', 'satu_dua_kali', 'jarang_tidak_pernah'],
   9: ['setiap_hari', 'tiga_enam_kali', 'satu_dua_kali', 'jarang_tidak_pernah'],
   10: ['setiap_hari', 'tiga_enam_kali', 'satu_dua_kali', 'jarang_tidak_pernah'],
-  11: ['ya', 'tidak'],
+  11: ['tidak_pernah', 'kadang_kadang', 'sering'],
   12: ['ya', 'tidak'],
-  13: ['ya', 'tidak'],
+  13: ['tidak_pernah', 'kadang_kadang', 'sering'],
   14: ['ya', 'tidak', 'tidak_tahu', 'belum_menstruasi'],
   15: ['ya', 'tidak', 'tidak_tahu', 'belum_menstruasi'],
   16: ['ya', 'tidak', 'tidak_ingat'],
@@ -1027,13 +1027,13 @@ export function answersFromRows(
         answers.q10 = row.answer_code as FoodFrequency | null
         break
       case 11:
-        answers.q11 = row.answer_code as YesNoAnswer | null
+        answers.q11 = row.answer_code as SymptomFrequency | null
         break
       case 12:
         answers.q12 = row.answer_code as YesNoAnswer | null
         break
       case 13:
-        answers.q13 = row.answer_code as YesNoAnswer | null
+        answers.q13 = row.answer_code as SymptomFrequency | null
         break
       case 14:
         answers.q14 = row.answer_code as MenstrualAnswer | null

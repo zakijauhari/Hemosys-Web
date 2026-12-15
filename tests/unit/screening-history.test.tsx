@@ -134,7 +134,7 @@ describe('riwayat skrining', () => {
             id: '00000000-0000-4000-8000-0000000000aa',
             status: 'submitted',
             questionnaire_code: 'SIRANI',
-            questionnaire_version: '1.0',
+            questionnaire_version: '1.1',
             ruleset_version: '0.0-pending',
             submitted_at: '2026-12-14T05:00:00.000Z',
             created_at: '2026-12-14T05:00:00.000Z',
@@ -177,6 +177,55 @@ describe('riwayat skrining', () => {
       screen.getByText('Hasil Hb: 11,5 g/dL; Tanggal pemeriksaan: Tidak diisi'),
     ).toBeTruthy()
     expect(screen.getByText(/bukan hasil diagnosis/)).toBeTruthy()
+  })
+
+  it('menampilkan jawaban sesi lama sebagai data mentah tanpa dipetakan ke pertanyaan baru', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          session: {
+            id: '00000000-0000-4000-8000-0000000000ab',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.0',
+            ruleset_version: '0.0-pending',
+            submitted_at: '2026-12-14T05:00:00.000Z',
+            created_at: '2026-12-14T05:00:00.000Z',
+          },
+          answers: [
+            {
+              question_number: 8,
+              sub_field: '',
+              answer_code: 'setiap_hari',
+              answer_text: 'Setiap hari',
+              numeric_value: null,
+              unit: null,
+            },
+            {
+              question_number: 19,
+              sub_field: 'hb_value_g_dl',
+              answer_code: null,
+              answer_text: null,
+              numeric_value: 11.5,
+              unit: 'g/dL',
+            },
+          ],
+        }),
+      ),
+    )
+
+    renderAt('/screening/history/00000000-0000-4000-8000-0000000000ab')
+
+    expect(await screen.findByText('Jawaban versi lama')).toBeTruthy()
+    expect(screen.getByText(/tanpa dipetakan ke pertanyaan versi saat ini/)).toBeTruthy()
+    expect(screen.getByText('Pertanyaan 8')).toBeTruthy()
+    expect(screen.getByText('Setiap hari')).toBeTruthy()
+    expect(screen.getByText('Pertanyaan 19 (hb_value_g_dl)')).toBeTruthy()
+    expect(screen.getByText('11.5 g/dL')).toBeTruthy()
+    expect(
+      screen.queryByText(/lauk sumber protein hewani/),
+    ).toBeNull()
   })
 
   it('detail yang tidak ditemukan menampilkan error tanpa membocorkan isi', async () => {

@@ -11,15 +11,60 @@ import { useAuth } from '../features/auth/auth-context'
 import {
   getScreening,
   ScreeningApiError,
+  type ScreeningAnswerRow,
   type ScreeningDetailResponse,
 } from '../features/screening/api'
 import {
   answersFromRows,
   formatQuestionAnswer,
   getQuestion,
+  QUESTIONNAIRE_VERSION,
   QUESTION_SECTIONS,
 } from '../features/screening/questionnaire'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+
+function legacyAnswerValue(row: ScreeningAnswerRow): string {
+  if (row.answer_text?.trim()) return row.answer_text
+  if (row.answer_code) return row.answer_code
+  if (row.numeric_value !== null) {
+    return `${row.numeric_value}${row.unit ? ` ${row.unit}` : ''}`
+  }
+  return 'Tidak diisi'
+}
+
+function LegacyAnswerList({ answers }: { answers: readonly ScreeningAnswerRow[] }) {
+  return (
+    <Card className="overflow-hidden">
+      <div className="border-b border-line bg-surface-muted px-5 py-4">
+        <h2 className="text-lg font-bold text-ink">Jawaban versi lama</h2>
+        <p className="mt-2 text-sm leading-relaxed text-muted">
+          Sesi ini disimpan dengan versi kuesioner lama. Jawaban ditampilkan apa
+          adanya tanpa dipetakan ke pertanyaan versi saat ini.
+        </p>
+      </div>
+      {answers.length === 0 ? (
+        <p className="px-5 py-4 text-sm text-muted">Tidak ada jawaban tersimpan.</p>
+      ) : (
+        <dl className="divide-y divide-line">
+          {answers.map((row, index) => (
+            <div
+              key={`${row.question_number}-${row.sub_field}-${index}`}
+              className="grid gap-1 px-5 py-4 sm:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)] sm:gap-4"
+            >
+              <dt className="text-sm leading-relaxed text-ink">
+                Pertanyaan {row.question_number}
+                {row.sub_field ? ` (${row.sub_field})` : ''}
+              </dt>
+              <dd className="text-sm leading-relaxed text-muted">
+                {legacyAnswerValue(row)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </Card>
+  )
+}
 
 function formatDate(value: string | null): string {
   if (!value) return 'Belum tersedia'
@@ -161,7 +206,11 @@ export function ScreeningDetailPage() {
             </div>
           </Card>
 
-          <AnswerList detail={detail} />
+          {detail.session.questionnaire_version === QUESTIONNAIRE_VERSION ? (
+            <AnswerList detail={detail} />
+          ) : (
+            <LegacyAnswerList answers={detail.answers} />
+          )}
 
           <div className="pt-1">
             <Link

@@ -41,9 +41,9 @@ function completeAnswers(): QuestionnaireAnswers {
     q8: 'setiap_hari',
     q9: 'setiap_hari',
     q10: 'setiap_hari',
-    q11: 'tidak',
+    q11: 'tidak_pernah',
     q12: 'tidak',
-    q13: 'tidak',
+    q13: 'tidak_pernah',
     q14: 'ya',
     q15: 'tidak',
     q16: 'ya',
@@ -67,11 +67,14 @@ describe('instrumen kuesioner SIRANI', () => {
     ])
     expect(QUESTION_SECTIONS.map((section) => section.title)).toEqual([
       'Data Responden',
-      'Keluhan',
+      'Keluhan yang Dirasakan',
       'Kebiasaan Makan dan Minum',
       'Menstruasi dan Tablet Tambah Darah',
       'Pemeriksaan Kesehatan',
     ])
+    expect(QUESTION_SECTIONS[1].instruction).toBe(
+      'Dalam 1 bulan terakhir, apakah kamu mengalami keluhan berikut?',
+    )
     expect(
       QUESTION_SECTIONS.map((section) => section.questionNumbers.length),
     ).toEqual([3, 4, 6, 4, 3])
@@ -80,23 +83,23 @@ describe('instrumen kuesioner SIRANI', () => {
   it('mempertahankan teks pertanyaan sesuai sumber', () => {
     expect(QUESTIONNAIRE_QUESTIONS.map((question) => question.text)).toEqual([
       'Usia kamu saat ini:',
-      'Apakah kamu sudah pernah menstruasi?',
-      'Jika sudah, pada usia berapa kamu pertama kali menstruasi?',
-      'Dalam 3 bulan terakhir, seberapa sering kamu merasa lelah atau lemah?',
-      'Dalam 3 bulan terakhir, seberapa sering kamu merasa pusing?',
-      'Dalam 3 bulan terakhir, seberapa sering kamu terlihat pucat?',
-      'Dalam 3 bulan terakhir, seberapa sering kamu sulit berkonsentrasi saat belajar atau beraktivitas?',
-      'Seberapa sering kamu mengonsumsi makanan pokok (nasi, jagung, ubi, roti, atau sumber karbohidrat lain)?',
-      'Seberapa sering kamu mengonsumsi protein hewani (daging, ayam, ikan, telur, atau susu)?',
-      'Seberapa sering kamu mengonsumsi sayuran berdaun hijau (bayam, kangkung, daun singkong, atau sejenisnya)?',
-      'Apakah kamu sering mengonsumsi teh atau kopi bersamaan dengan makan?',
-      'Apakah kamu mengonsumsi Tablet Tambah Darah (TTD)?',
-      'Apakah kamu mengonsumsi suplemen zat besi selain TTD?',
-      'Apakah menstruasi kamu teratur dalam 3 bulan terakhir?',
-      'Apakah menstruasi kamu berlangsung lebih dari 7 hari?',
-      'Apakah kamu pernah menerima Tablet Tambah Darah (TTD)?',
-      'Jika pernah, seberapa rutin kamu mengonsumsi TTD?',
-      'Apakah kamu pernah melakukan pemeriksaan Hb (hemoglobin)?',
+      'Apakah kamu sudah mengalami menstruasi?',
+      'Kapan pertama kali kamu mengalami menstruasi?',
+      'Merasa cepat lelah saat melakukan kegiatan sehari-hari.',
+      'Merasa lemas atau kurang bertenaga.',
+      'Sering merasa pusing atau sakit kepala.',
+      'Sulit berkonsentrasi saat belajar atau beraktivitas.',
+      'Seberapa sering kamu mengonsumsi lauk sumber protein hewani, seperti ikan, ayam, daging, atau telur?',
+      'Seberapa sering kamu mengonsumsi sayuran?',
+      'Seberapa sering kamu mengonsumsi buah?',
+      'Apakah kamu sering melewatkan waktu makan utama (sarapan, makan siang, atau makan malam)?',
+      'Apakah kamu pernah membatasi makan secara berlebihan untuk menurunkan berat badan?',
+      'Seberapa sering kamu minum teh atau kopi berdekatan dengan waktu makan?',
+      'Apakah menstruasimu biasanya datang secara teratur?',
+      'Apakah darah menstruasimu biasanya terasa lebih banyak atau berlangsung lebih lama dibanding biasanya?',
+      'Apakah kamu pernah menerima Tablet Tambah Darah (TTD) dari sekolah atau fasilitas kesehatan?',
+      'Jika pernah menerima TTD, seberapa sering kamu meminumnya sesuai anjuran yang diberikan?',
+      'Apakah kamu pernah menjalani pemeriksaan hemoglobin (Hb)?',
       'Jika pernah, tuliskan hasil Hb dan tanggal pemeriksaan (bila diketahui):',
       'Data pengukuran oleh petugas (jika tersedia):',
     ])
@@ -114,18 +117,29 @@ describe('instrumen kuesioner SIRANI', () => {
 
     expect(optionLabels(2)).toEqual(['Ya', 'Belum'])
     expect(optionLabels(3)).toEqual([])
-    expect(optionLabels(4)).toEqual([
-      'Tidak pernah',
-      'Kadang-kadang',
-      'Sering',
-    ])
-    expect(optionLabels(8)).toEqual([
-      'Setiap hari',
-      '3–6 kali seminggu',
-      '1–2 kali seminggu',
-      'Jarang/tidak pernah',
-    ])
+    for (const number of [4, 5, 6, 7, 11, 13]) {
+      expect(optionLabels(number)).toEqual([
+        'Tidak pernah',
+        'Kadang-kadang',
+        'Sering',
+      ])
+    }
+    for (const number of [8, 9, 10]) {
+      expect(optionLabels(number)).toEqual([
+        'Setiap hari',
+        '3–6 kali seminggu',
+        '1–2 kali seminggu',
+        'Jarang/tidak pernah',
+      ])
+    }
+    expect(optionLabels(12)).toEqual(['Ya', 'Tidak'])
     expect(optionLabels(14)).toEqual([
+      'Ya',
+      'Tidak',
+      'Tidak tahu',
+      'Belum menstruasi',
+    ])
+    expect(optionLabels(15)).toEqual([
       'Ya',
       'Tidak',
       'Tidak tahu',

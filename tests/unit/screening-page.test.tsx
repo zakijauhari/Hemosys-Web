@@ -1,4 +1,4 @@
-// @vitest-environment jsdom
+﻿// @vitest-environment jsdom
 
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import type { AuthSession } from '@supabase/supabase-js'
@@ -63,7 +63,7 @@ function fillSectionA() {
   fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
     target: { value: '14' },
   })
-  choose('Apakah kamu sudah pernah menstruasi?', 'Ya')
+  choose('Apakah kamu sudah mengalami menstruasi?', 'Ya')
   fireEvent.change(screen.getByLabelText('Usia pertama menstruasi (tahun)'), {
     target: { value: '12' },
   })
@@ -71,33 +71,33 @@ function fillSectionA() {
 
 function fillSectionB() {
   ;[
-    'Dalam 3 bulan terakhir, seberapa sering kamu merasa lelah atau lemah?',
-    'Dalam 3 bulan terakhir, seberapa sering kamu merasa pusing?',
-    'Dalam 3 bulan terakhir, seberapa sering kamu terlihat pucat?',
-    'Dalam 3 bulan terakhir, seberapa sering kamu sulit berkonsentrasi saat belajar atau beraktivitas?',
+    'Merasa cepat lelah saat melakukan kegiatan sehari-hari.',
+    'Merasa lemas atau kurang bertenaga.',
+    'Sering merasa pusing atau sakit kepala.',
+    'Sulit berkonsentrasi saat belajar atau beraktivitas.',
   ].forEach((fragment) => choose(fragment, 'Tidak pernah'))
 }
 
 function fillSectionC() {
   ;[
-    'Seberapa sering kamu mengonsumsi makanan pokok',
-    'Seberapa sering kamu mengonsumsi protein hewani',
-    'Seberapa sering kamu mengonsumsi sayuran berdaun hijau',
+    'Seberapa sering kamu mengonsumsi lauk sumber protein hewani',
+    'Seberapa sering kamu mengonsumsi sayuran',
+    'Seberapa sering kamu mengonsumsi buah',
   ].forEach((fragment) => choose(fragment, 'Setiap hari'))
-  choose('Apakah kamu sering mengonsumsi teh atau kopi', 'Tidak')
-  choose('Apakah kamu mengonsumsi Tablet Tambah Darah (TTD)?', 'Tidak')
-  choose('Apakah kamu mengonsumsi suplemen zat besi selain TTD?', 'Tidak')
+  choose('Apakah kamu sering melewatkan waktu makan utama', 'Tidak pernah')
+  choose('Apakah kamu pernah membatasi makan secara berlebihan', 'Tidak')
+  choose('Seberapa sering kamu minum teh atau kopi', 'Tidak pernah')
 }
 
 function fillSectionD() {
-  choose('Apakah menstruasi kamu teratur', 'Ya')
-  choose('Apakah menstruasi kamu berlangsung lebih dari 7 hari?', 'Tidak')
-  choose('Apakah kamu pernah menerima Tablet Tambah Darah (TTD)?', 'Ya')
-  choose('Jika pernah, seberapa rutin kamu mengonsumsi TTD?', 'Selalu/rutin')
+  choose('Apakah menstruasimu biasanya datang secara teratur', 'Ya')
+  choose('Apakah darah menstruasimu biasanya terasa lebih banyak', 'Tidak')
+  choose('Apakah kamu pernah menerima Tablet Tambah Darah (TTD) dari sekolah', 'Ya')
+  choose('Jika pernah menerima TTD, seberapa sering kamu meminumnya', 'Selalu/rutin')
 }
 
 function fillSectionE() {
-  choose('Apakah kamu pernah melakukan pemeriksaan Hb', 'Tidak')
+  choose('Apakah kamu pernah menjalani pemeriksaan hemoglobin', 'Tidak')
 }
 
 function goNext(buttonName = 'Lanjut') {
@@ -126,7 +126,7 @@ function successResponse() {
         id: 'sess-001',
         status: 'submitted',
         questionnaire_code: 'SIRANI',
-        questionnaire_version: '1.0',
+        questionnaire_version: '1.1',
         ruleset_version: '0.0-pending',
         submitted_at: '2026-12-14T00:00:00.000Z',
         created_at: '2026-12-14T00:00:00.000Z',
@@ -153,7 +153,7 @@ describe('halaman kuesioner', () => {
     fillSectionA()
     goNext()
 
-    expect(screen.getByRole('heading', { name: 'Keluhan' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Keluhan yang Dirasakan' })).toBeTruthy()
     expect(screen.getByText('Langkah 2 dari 6')).toBeTruthy()
 
     fireEvent.click(screen.getByRole('button', { name: 'Sebelumnya' }))
@@ -164,7 +164,7 @@ describe('halaman kuesioner', () => {
     )
     expect(
       within(
-        questionGroup('Apakah kamu sudah pernah menstruasi?'),
+        questionGroup('Apakah kamu sudah mengalami menstruasi?'),
       ).getByLabelText('Ya'),
     ).toHaveProperty('checked', true)
     expect(
@@ -204,11 +204,11 @@ describe('halaman kuesioner', () => {
     fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
       target: { value: '14' },
     })
-    choose('Apakah kamu sudah pernah menstruasi?', 'Ya')
+    choose('Apakah kamu sudah mengalami menstruasi?', 'Ya')
     fireEvent.change(screen.getByLabelText('Usia pertama menstruasi (tahun)'), {
       target: { value: '12' },
     })
-    choose('Apakah kamu sudah pernah menstruasi?', 'Belum')
+    choose('Apakah kamu sudah mengalami menstruasi?', 'Belum')
 
     expect(
       screen.getByLabelText('Usia pertama menstruasi (tahun)'),
@@ -351,7 +351,7 @@ describe('halaman kuesioner', () => {
     expect(screen.getByText('Langkah 4 dari 6')).toBeTruthy()
     expect(
       within(
-        questionGroup('Apakah menstruasi kamu berlangsung lebih dari 7 hari?'),
+        questionGroup('Apakah darah menstruasimu biasanya terasa lebih banyak'),
       ).getByLabelText('Tidak'),
     ).toHaveProperty('checked', true)
   })
@@ -362,10 +362,10 @@ describe('halaman kuesioner', () => {
     fireEvent.change(screen.getByLabelText('Usia (tahun)'), {
       target: { value: '14' },
     })
-    choose('Apakah kamu sudah pernah menstruasi?', 'Belum')
-    choose('Jika sudah, pada usia berapa', 'Belum menstruasi')
+    choose('Apakah kamu sudah mengalami menstruasi?', 'Belum')
+    choose('Kapan pertama kali kamu mengalami menstruasi?', 'Belum menstruasi')
     goNext()
 
-    expect(screen.getByRole('heading', { name: 'Keluhan' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Keluhan yang Dirasakan' })).toBeTruthy()
   })
 })
