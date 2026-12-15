@@ -421,6 +421,44 @@ Batas (Stage 4.6):
   setelah tanggal tersebut.
 - Pencarian artikel, penanda baca, dan personalisasi belum tersedia.
 
+### Stage 4.7 — performa dan kualitas antarmuka
+
+Perubahan: pemuatan halaman per rute (`React.lazy` + `Suspense`/`PageLoading`),
+fokus keyboard menu seluler dan validasi Login/Registrasi, serta metadata
+publik (`description`, `og:title`, `og:description`). Tidak ada perubahan
+logika kuesioner, ruleset, API, auth, RLS, migration, atau dependensi.
+
+Hasil:
+
+- Unit/component (`jsdom`): `npm test` kini **152 test / 18 file** (bertambah
+  `mobile-navigation.test.tsx`, `document-title.test.tsx`, dan asersi fokus di
+  `auth-routing.test.tsx`; `account-profile.test.tsx` dibuat lebih deterministik
+  tanpa mengurangi cakupan).
+- `npm run typecheck`, `npm run build`, `npm run check:db`, dan
+  `npm run test:runtime` (**41/41**) lulus.
+- Build: entry JS **497.09 kB (143.80 kB gzip)**, CSS 36.96 kB (7.32 kB gzip);
+  sebelumnya 600.50 kB (168.99 kB gzip). Peringatan chunk >500 kB hilang.
+  Chunk rute terpisah: Login 2.70, Riwayat 3.60, Detail 3.63, Register 4.58,
+  Dashboard 5.80, Edukasi 6.51, Artikel 7.31, kuesioner 11.13, Profil 13.22,
+  Skrining 17.82, illustrations 30.27 kB.
+- Browser produksi (Pages `:8788` + mock `:54321`): rute awal hanya memuat
+  entry + CSS; Dashboard/Riwayat masing-masing satu request `GET /api/screenings`
+  tanpa duplikasi. Responsif tanpa overflow horizontal dan tanpa error console
+  pada 1440×1000, 1280×900, 768×1024, 390×844, 320×720 untuk landing, edukasi,
+  detail artikel, login, register, 404, dashboard, skrining, riwayat, detail
+  skrining (data nyata), dan profil. `Escape` mengembalikan fokus ke tombol menu
+  publik dan aplikasi; validasi kosong memfokuskan `login-email` dan
+  `register-name`.
+
+Batas (Stage 4.7):
+
+- Metadata publik diperbarui lewat JavaScript klien; perayap yang tidak
+  mengeksekusi JS hanya melihat default `index.html`. Pra-render/SSG tidak
+  termasuk lingkup.
+- Konten artikel dan lima ilustrasi tetap satu chunk bersama yang hanya dimuat
+  pada rute edukasi; pemecahan per artikel belum dilakukan.
+- Batas klinis Stage 4.6 (tinjauan tenaga medis formal) tetap berlaku.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:

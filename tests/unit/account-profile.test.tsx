@@ -153,10 +153,10 @@ describe('profil: kelompok usia', () => {
     })
     fireEvent.click(screen.getByRole('button', { name: 'Simpan' }))
 
-    expect(await screen.findByText('16–17 tahun')).toBeTruthy()
     expect(
-      screen.getByText('Kelompok usia berhasil disimpan.'),
+      await screen.findByText('Kelompok usia berhasil disimpan.'),
     ).toBeTruthy()
+    expect(screen.getByText('16–17 tahun')).toBeTruthy()
 
     const putCall = fetchMock.mock.calls.find(
       ([, init]) => init?.method === 'PUT',

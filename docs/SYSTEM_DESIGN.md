@@ -74,6 +74,12 @@ Stage 4.6 mempublikasikan pusat edukasi statis:
 - Ilustrasi dibuat sebagai SVG orisinal di `src/features/education/illustrations.tsx`; tidak ada aset eksternal atau hotlinking. Semua halaman memakai design token dan komponen UI yang sudah ada.
 - Konten menjelaskan anemia, zat besi, gizi seimbang, menstruasi, dan TTD secara edukatif tanpa diagnosis, ambang Hb, dosis pribadi, atau klaim pengobatan. Batas ini dinyatakan di pusat edukasi dan di setiap artikel.
 
+Stage 4.7 mengoptimalkan performa dan kualitas antarmuka tanpa mengubah logika bisnis, kontrak API, auth, atau skema database:
+
+- Pemuatan halaman per rute memakai `React.lazy` + `Suspense` dengan fallback `PageLoading` (`role="status"`, `aria-live`, menghormati `prefers-reduced-motion`) di `PublicLayout` dan `AppLayout`. Hanya Landing dan NotFound yang tetap eager; Dashboard, Login, Register, Skrining, Riwayat, Detail, Profil, dan Edukasi dipecah per rute sehingga route pertama hanya mengunduh entry + CSS.
+- Ukuran entry turun dari 600.50 kB (168.99 kB gzip) menjadi 497.09 kB (143.80 kB gzip); peringatan Vite >500 kB hilang. Tidak ada perubahan dependensi. `illustrations` tetap satu chunk bersama karena hanya dimuat pada rute edukasi (30.27 kB / 9.30 kB gzip); pemecahan lebih jauh dinilai tidak sepadan.
+- Fokus keyboard diperbaiki: menu seluler mengembalikan fokus ke tombol pemicu saat `Escape`, dan validasi Login/Registrasi memfokuskan isian pertama yang salah. `useDocumentTitle` kini juga memperbarui `description`, `og:title`, dan `og:description` untuk halaman publik dan mengembalikannya saat unmount; `index.html` menambah default `og:*`.
+
 ### Backend API
 - Validasi request dan session.
 - Otorisasi role.

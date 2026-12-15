@@ -25,7 +25,10 @@ import { useDocumentTitle } from '../hooks/useDocumentTitle'
 type CategoryFilter = EducationCategoryId | 'semua'
 
 export function EducationPage() {
-  useDocumentTitle('Edukasi — HEMOSYS')
+  useDocumentTitle(
+    'Edukasi — HEMOSYS',
+    'Materi singkat tentang anemia, zat besi, gizi seimbang, menstruasi, dan Tablet Tambah Darah untuk remaja putri.',
+  )
 
   const [activeCategory, setActiveCategory] = useState<CategoryFilter>('semua')
   const featured = educationArticles.find(

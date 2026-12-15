@@ -56,6 +56,14 @@ export function RegisterPage() {
     setErrors(nextErrors)
 
     if (hasErrors(nextErrors)) {
+      const firstInvalidId = nextErrors.displayName
+        ? 'register-name'
+        : nextErrors.email
+          ? 'register-email'
+          : nextErrors.password
+            ? 'register-password'
+            : 'register-password-confirmation'
+      document.getElementById(firstInvalidId)?.focus()
       setFormError('Periksa kembali isian yang ditandai.')
       return
     }

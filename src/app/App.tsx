@@ -1,3 +1,4 @@
+import { lazy } from 'react'
 import { BrowserRouter, Route, Routes } from 'react-router-dom'
 import { AppLayout } from '../components/layout/AppLayout'
 import { PublicLayout } from '../components/layout/PublicLayout'
@@ -5,17 +6,54 @@ import { ScrollToTop } from '../components/layout/ScrollToTop'
 import { AuthProvider } from '../features/auth/AuthProvider'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { PublicOnlyRoute } from '../features/auth/PublicOnlyRoute'
-import { DashboardPage } from '../pages/DashboardPage'
-import { EducationArticlePage } from '../pages/EducationArticlePage'
-import { EducationPage } from '../pages/EducationPage'
 import { LandingPage } from '../pages/LandingPage'
-import { LoginPage } from '../pages/LoginPage'
 import { NotFoundPage } from '../pages/NotFoundPage'
-import { ProfilePage } from '../pages/ProfilePage'
-import { RegisterPage } from '../pages/RegisterPage'
-import { ScreeningDetailPage } from '../pages/ScreeningDetailPage'
-import { ScreeningHistoryPage } from '../pages/ScreeningHistoryPage'
-import { ScreeningPage } from '../pages/ScreeningPage'
+
+const DashboardPage = lazy(() =>
+  import('../pages/DashboardPage').then((module) => ({
+    default: module.DashboardPage,
+  })),
+)
+const LoginPage = lazy(() =>
+  import('../pages/LoginPage').then((module) => ({
+    default: module.LoginPage,
+  })),
+)
+const RegisterPage = lazy(() =>
+  import('../pages/RegisterPage').then((module) => ({
+    default: module.RegisterPage,
+  })),
+)
+const EducationPage = lazy(() =>
+  import('../pages/EducationPage').then((module) => ({
+    default: module.EducationPage,
+  })),
+)
+const EducationArticlePage = lazy(() =>
+  import('../pages/EducationArticlePage').then((module) => ({
+    default: module.EducationArticlePage,
+  })),
+)
+const ProfilePage = lazy(() =>
+  import('../pages/ProfilePage').then((module) => ({
+    default: module.ProfilePage,
+  })),
+)
+const ScreeningPage = lazy(() =>
+  import('../pages/ScreeningPage').then((module) => ({
+    default: module.ScreeningPage,
+  })),
+)
+const ScreeningHistoryPage = lazy(() =>
+  import('../pages/ScreeningHistoryPage').then((module) => ({
+    default: module.ScreeningHistoryPage,
+  })),
+)
+const ScreeningDetailPage = lazy(() =>
+  import('../pages/ScreeningDetailPage').then((module) => ({
+    default: module.ScreeningDetailPage,
+  })),
+)
 
 export function AppRoutes() {
   return (

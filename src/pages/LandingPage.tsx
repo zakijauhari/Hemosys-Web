@@ -41,7 +41,10 @@ const plannedFeatures = [
 ]
 
 export function LandingPage() {
-  useDocumentTitle('HEMOSYS — Edukasi & skrining awal anemia')
+  useDocumentTitle(
+    'HEMOSYS — Edukasi & skrining awal anemia',
+    'Edukasi dan skrining awal faktor risiko anemia untuk remaja putri dalam bahasa sederhana. Hasil skrining bersifat edukatif, bukan diagnosis.',
+  )
 
   return (
     <div>

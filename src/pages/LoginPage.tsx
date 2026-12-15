@@ -56,6 +56,9 @@ export function LoginPage() {
     setErrors(nextErrors)
 
     if (hasErrors(nextErrors)) {
+      document
+        .getElementById(nextErrors.email ? 'login-email' : 'login-password')
+        ?.focus()
       setFormError('Periksa kembali isian yang ditandai.')
       return
     }

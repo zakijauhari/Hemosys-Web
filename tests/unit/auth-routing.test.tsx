@@ -210,7 +210,19 @@ describe('AuthProvider dan route guard', () => {
 
     expect(await screen.findByText('Email wajib diisi.')).toBeTruthy()
     expect(screen.getByText('Kata sandi wajib diisi.')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText('Email'))
     expect(service.requestSignIn).not.toHaveBeenCalled()
+  })
+
+  it('validasi registrasi memfokuskan isian pertama yang salah', async () => {
+    renderAt('/register')
+    await screen.findByRole('heading', { name: 'Buat akun HEMOSYS' })
+
+    fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
+
+    expect(await screen.findByText('Nama lengkap wajib diisi.')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByLabelText('Nama lengkap'))
+    expect(service.requestSignUp).not.toHaveBeenCalled()
   })
 
   it('error login tampil tanpa meninggalkan halaman', async () => {

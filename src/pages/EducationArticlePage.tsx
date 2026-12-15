@@ -27,6 +27,7 @@ export function EducationArticlePage() {
     article
       ? `${article.title} — HEMOSYS`
       : 'Artikel tidak ditemukan — HEMOSYS',
+    article?.summary,
   )
 
   if (!article) {

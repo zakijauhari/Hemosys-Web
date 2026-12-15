@@ -1,4 +1,6 @@
+import { Suspense } from 'react'
 import { Outlet } from 'react-router-dom'
+import { PageLoading } from './PageLoading'
 import { PublicHeader } from './PublicHeader'
 import { SiteFooter } from './SiteFooter'
 import { SkipLink } from './SkipLink'
@@ -9,7 +11,9 @@ export function PublicLayout() {
       <SkipLink />
       <PublicHeader />
       <main id="main-content" tabIndex={-1} className="flex-1">
-        <Outlet />
+        <Suspense fallback={<PageLoading />}>
+          <Outlet />
+        </Suspense>
       </main>
       <SiteFooter />
     </div>

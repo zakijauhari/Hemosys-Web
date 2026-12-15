@@ -9,7 +9,7 @@ import { Logo } from '../ui/Logo'
 import { NavLinks } from './NavLinks'
 
 export function PublicHeader() {
-  const { open, toggle, close } = useMobileMenu()
+  const { open, triggerRef, toggle, close } = useMobileMenu()
   const { status } = useAuth()
 
   return (
@@ -49,6 +49,7 @@ export function PublicHeader() {
         </div>
 
         <button
+          ref={triggerRef}
           type="button"
           onClick={toggle}
           aria-expanded={open}

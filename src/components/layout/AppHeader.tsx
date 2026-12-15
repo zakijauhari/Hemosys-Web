@@ -13,7 +13,7 @@ import { Logo } from '../ui/Logo'
 import { NavLinks } from './NavLinks'
 
 export function AppHeader() {
-  const { open, toggle, close } = useMobileMenu()
+  const { open, triggerRef, toggle, close } = useMobileMenu()
   const { status, user, signOut } = useAuth()
   const [signingOut, setSigningOut] = useState(false)
   const [signOutError, setSignOutError] = useState<string | null>(null)
@@ -77,6 +77,7 @@ export function AppHeader() {
         </div>
 
         <button
+          ref={triggerRef}
           type="button"
           onClick={toggle}
           aria-expanded={open}

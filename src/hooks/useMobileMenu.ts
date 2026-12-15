@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation } from 'react-router-dom'
 
 // Menutup menu seluler saat rute berubah atau pengguna menekan Escape.
 export function useMobileMenu() {
   const [open, setOpen] = useState(false)
+  const triggerRef = useRef<HTMLButtonElement>(null)
   const { pathname } = useLocation()
 
   useEffect(() => {
@@ -14,7 +15,9 @@ export function useMobileMenu() {
     if (!open) return
 
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') setOpen(false)
+      if (event.key !== 'Escape') return
+      setOpen(false)
+      triggerRef.current?.focus()
     }
     window.addEventListener('keydown', onKeyDown)
     return () => window.removeEventListener('keydown', onKeyDown)
@@ -22,6 +25,7 @@ export function useMobileMenu() {
 
   return {
     open,
+    triggerRef,
     toggle: () => setOpen((value) => !value),
     close: () => setOpen(false),
   }
