@@ -35,6 +35,8 @@ export async function requestSignUp(input: SignUpInput) {
       data: {
         display_name: input.displayName,
       },
+      emailRedirectTo:
+        typeof window !== 'undefined' ? window.location.origin : undefined,
     },
   })
 

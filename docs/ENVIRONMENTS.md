@@ -1,7 +1,8 @@
 # HEMOSYS — Environment Architecture & Local-First Development
 
-Status: development lokal. Proyek staging Supabase Cloud sudah dibuat, tetapi
-**belum dihubungkan dan belum ada migrasi yang diterapkan** ke remote.
+Status: frontend lokal/staging. Proyek staging Supabase Cloud sudah terhubung
+dan migrasi 0001–0007 diterapkan. Frontend staging memakai kredensial
+publishable di `.env.staging.local` (gitignored).
 
 ## 1. Pemisahan environment
 
@@ -23,7 +24,8 @@ ke Supabase Cloud hanya mengganti nilai environment, bukan kode.
 | Variabel | Dipakai | Prefix | Catatan |
 |---|---|---|---|
 | `VITE_SUPABASE_URL` | frontend | `VITE_` | URL proyek |
-| `VITE_SUPABASE_ANON_KEY` | frontend | `VITE_` | Kunci publik; aman di browser bersama RLS |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | frontend | `VITE_` | Kunci publik (`sb_publishable_...`); aman di browser bersama RLS |
+| `VITE_SUPABASE_ANON_KEY` | frontend | `VITE_` | Alias lama/mock lokal; dipakai bila publishable tidak ada |
 | `SUPABASE_URL` | backend Functions | tanpa `VITE_` | Nilai yang sama dengan frontend |
 | `SUPABASE_SERVICE_ROLE_KEY` | backend Functions | tanpa `VITE_` | **Rahasia**; bypass RLS |
 | `TOKENHARBOR_API_KEY` | backend Functions | tanpa `VITE_` | **Rahasia** |
@@ -38,10 +40,16 @@ Aturan:
   `SUPABASE_SERVICE_ROLE_KEY` kosong.
 - Jangan menaruh service-role key/TokenHarbor key di `.env` root yang dibaca
   Vite. Untuk Functions lokal gunakan `.dev.vars`.
+- Resolver frontend (`src/lib/supabase/config.ts`) menolak kunci `sb_secret_...`
+  maupun JWT ber-role `service_role`, sehingga secret server tidak bisa ikut
+  ter-bundle tanpa sengaja.
 
 Konfigurasi per environment disimpan di secret store masing-masing:
 
-- Development: `.dev.vars` (gitignored) + `.env.local` frontend bila perlu.
+- Development: `.dev.vars` (gitignored) + `.env.local` frontend (mock Supabase).
+- Staging: `.env.staging.local` (gitignored) berisi `VITE_SUPABASE_URL` dan
+  `VITE_SUPABASE_PUBLISHABLE_KEY` project staging; jalankan `npm run dev:staging`
+  atau `npm run build:staging`. Mode `staging` menimpa nilai mock di `.env.local`.
 - Testing/CI: environment variables CI; nilai dummy untuk unit test.
 - Production: Cloudflare Pages environment variables + secrets; Supabase
   dashboard untuk konfigurasi Auth.
@@ -63,7 +71,7 @@ Untuk frontend auth lokal, `.env.local` berisi nilai mock:
 
 ```dotenv
 VITE_SUPABASE_URL=http://127.0.0.1:54321
-VITE_SUPABASE_ANON_KEY=local-mock-anon-key
+VITE_SUPABASE_PUBLISHABLE_KEY=local-mock-anon-key
 ```
 
 File itu di-ignore Git. Jangan memakai `.env.local` tersebut untuk build yang
