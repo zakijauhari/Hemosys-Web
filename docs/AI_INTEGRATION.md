@@ -86,3 +86,47 @@ Server memeriksa bahwa setiap `finding_code` berasal dari input dan semua `educa
 - JSON malformed ditolak.
 - Timeout/429/5xx memicu fallback.
 - Provider/API key tidak pernah muncul di browser/log publik.
+
+## 9. Stage 6.1 — Fondasi dan Status Verifikasi
+
+### 9.1 Aturan skrining
+`docs/HEMOSYS_SCREENING_RULES.md` masih **1.0-draft, belum disetujui klinis**.
+Tidak ditemukan skor, bobot, kategori risiko, ambang Hb, atau katalog tindak
+lanjut final. `RULESET_VERSION_PENDING = '0.0-pending'`; belum ada rule engine
+yang menulis `screening_results`. Flag deskriptif di dokumen juga belum
+disetujui untuk implementasi. Bagian ini tetap **BLOCKED**.
+
+### 9.2 Fondasi yang diimplementasikan
+- Interface provider-netral `functions/api/ai/_lib/provider.ts`.
+- Validasi input ketat `input.ts`: hanya finding code/description, status Hb
+  non-interpretatif, dan age band; menolak identitas/jawaban mentah.
+- Validasi output `output.ts`: finding tidak boleh bertambah/hilang, education
+  links/next steps hanya dari allowlist approved, disclaimer server-side tetap.
+- Orkestrasi `run.ts`: validasi input, timeout, pemetaan error provider 4xx/5xx,
+  dan penolakan output invalid. Tidak ada pemanggilan HTTP nyata.
+- Validasi konfigurasi server `config.ts`; nilai secret tidak pernah masuk pesan
+  error.
+- Mock provider hanya untuk unit test. **Adapter HTTP TokenHarbor belum dibuat**
+  karena base URL, path endpoint, model, format request/response, batas rate,
+  dan kebijakan retensi provider belum terverifikasi.
+
+### 9.3 Autentikasi, endpoint, dan frontend
+Endpoint AI belum dibuat. Autentikasi/ownership memerlukan rule engine dan
+kontrak hasil yang disetujui. Tidak ada UI AI, data kesehatan nyata, atau API
+key sungguhan yang dipakai pada tahap ini.
+
+### 9.4 Data minimum dan environment
+Input AI dirancang hanya berisi finding code/description, status Hb
+(`not_assessed`/`unknown`), dan age band opsional. Tidak ada nama, email,
+token, jawaban mentah, atau identitas langsung. Secret server:
+`TOKENHARBOR_API_KEY`, `TOKENHARBOR_BASE_URL`, `TOKENHARBOR_MODEL`,
+`TOKENHARBOR_TIMEOUT_MS`; untuk staging isi lewat Cloudflare Pages
+Variables/Secrets, bukan `VITE_*`, source, atau Git.
+
+### 9.5 Yang masih diperlukan
+- Persetujuan klinis flag, kategori (jika ada), ambang/wording Hb, dan katalog
+  tindak lanjut/edukasi.
+- Implementasi rule engine + `screening_results` sebelum AI explanation.
+- Kontrak TokenHarbor resmi (endpoint, model, auth header, format, timeout,
+  rate limit, retensi) sebelum adapter HTTP dan endpoint AI.
+- Evaluasi semantik output (diagnosis/dosis/kategori) setelah wording approved.

@@ -1,7 +1,7 @@
 # HEMOSYS — Environment Architecture & Local-First Development
 
 Status: frontend lokal/staging. Proyek staging Supabase Cloud sudah terhubung
-dan migrasi 0001–0007 diterapkan. Frontend staging memakai kredensial
+dan migrasi 0001–0008 diterapkan. Frontend staging memakai kredensial
 publishable di `.env.staging.local` (gitignored).
 
 ## 1. Pemisahan environment
@@ -29,8 +29,9 @@ ke Supabase Cloud hanya mengganti nilai environment, bukan kode.
 | `SUPABASE_URL` | backend Functions | tanpa `VITE_` | Nilai yang sama dengan frontend |
 | `SUPABASE_SERVICE_ROLE_KEY` | backend Functions | tanpa `VITE_` | **Rahasia**; bypass RLS |
 | `TOKENHARBOR_API_KEY` | backend Functions | tanpa `VITE_` | **Rahasia** |
-| `TOKENHARBOR_BASE_URL` | backend Functions | tanpa `VITE_` | Endpoint provider |
+| `TOKENHARBOR_BASE_URL` | backend Functions | tanpa `VITE_` | Endpoint provider (https) |
 | `TOKENHARBOR_MODEL` | backend Functions | tanpa `VITE_` | Nama model |
+| `TOKENHARBOR_TIMEOUT_MS` | backend Functions | tanpa `VITE_` | Timeout 1000–30000 ms; default 8000 |
 
 Aturan:
 
@@ -61,7 +62,7 @@ npm install
 cp .env.example .env.local      # isi VITE_* lokal; secret server tidak perlu
 npm run runtime:mock            # mock Supabase + Auth subset di :54321
 npm run dev                     # frontend :5173
-npm run check:db                # migration 0001–0007 dari database kosong + RLS (PGlite)
+npm run check:db                # migration 0001–0008 dari database kosong + RLS (PGlite)
 npm test                        # unit/integration test (Vitest)
 npm run typecheck               # TS strict frontend + Functions
 npm run build                   # typecheck + build produksi
@@ -148,6 +149,26 @@ pengiriman dan expiry email konfirmasi, refresh token/expiry sesi nyata,
 rate limiting Auth, JWT asli dan perilaku `auth_time`/`amr` sungguhan
 (mock menyediakan nilai sintetis untuk menguji alur UI), PostgREST/grant,
 Auth Admin API `deleteUser`, RLS dengan klaim JWT asli, backup/PITR.
+
+### 3.2 Runtime staging (frontend + Functions nyata)
+
+Frontend staging memakai `.env.staging.local` (URL + publishable key). Backend
+Functions memakai `.dev.vars` (URL staging + service-role key, gitignored).
+Jangan mencampur keduanya dengan nilai mock.
+
+```bash
+npm run build:staging       # dist dengan env staging
+npm run dev:pages           # terminal A: Functions + dist di :8788 (.dev.vars)
+npm run dev:staging         # terminal B: Vite :5173, proxy /api -> :8788
+```
+
+Buka `http://127.0.0.1:5173`. `npm run test:runtime` tetap membuat mock
+ephemeral sendiri lewat `--binding`, sehingga tidak terpengaruh `.dev.vars`.
+
+Untuk backend staging, gunakan legacy `service_role` key yang tersedia di
+Dashboard (JWT) karena implementasi `@supabase/supabase-js` 2.109.0 dan
+`auth.getUser(token)` sudah terbukti dengan format itu. Format baru
+`sb_secret_...` belum diuji pada backend ini; jangan mengganti tanpa verifikasi.
 
 ## 4. Evaluasi Supabase CLI local stack
 

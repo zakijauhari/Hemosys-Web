@@ -483,6 +483,39 @@ Batas: PGlite membuktikan grant/EXECUTE dan delegasi wrapper, tetapi bukan
 perilaku PostgREST remote. Verifikasi anon/authenticated ditolak lewat HTTP dan
 schema `private` tidak terekspos dilakukan saat staging terhubung (Stage 5.1B).
 
+### Stage 5.3 — service_role least-privilege grants (applied)
+
+Inspeksi staging nyata menemukan `service_role` belum punya grant tabel
+(`SELECT public.profiles` → `403/42501`), meski key valid dan Auth Admin API
+bisa diakses. Migrasi `0008_service_role_table_grants.sql` diterapkan ke
+staging dan diverifikasi dengan matriks:
+
+- SELECT: profiles, user_roles, screening_sessions, screening_answers,
+  screening_results, screening_explanations.
+- SELECT/INSERT/UPDATE: profile_age_bands, account_deletion_requests.
+- INSERT: admin_audit_logs.
+- Tanpa grant: educational_contents, consent_notices, consent_records,
+  ttd_schedules, ttd_logs (belum dipakai backend).
+- Tidak ada default privilege otomatis; objek baru wajib memakai GRANT eksplisit
+  sesuai kebutuhan pada migration berikutnya.
+- Blok verifikasi SQL memeriksa matriks, RLS aktif, RPC tetap hanya
+  `service_role`, dan tabel service-only tidak dapat ditulis role klien.
+
+`npm run check:db` lulus untuk 0001–0008, termasuk blok verifikasi tersebut.
+Remote staging mencatat 0008; matriks privilege, RLS, RPC, dan default privilege
+tidak berubah telah diverifikasi.
+
+### Stage 6.1 — Fondasi AI (foundation only)
+
+- Verifikasi aturan: belum ada skor/bobot/kategori/ambang Hb/katalog tindak
+  lanjut final; rule engine dan `screening_results` belum diimplementasikan.
+- Ditambahkan core provider-netral: input/output validation, timeout/error
+  orchestration, config validation, dan mock provider untuk unit test.
+- 26 unit test AI baru; total **184 test / 23 file**.
+- Adapter HTTP TokenHarbor, endpoint AI, autentikasi/ownership endpoint, dan UI
+  AI **belum dibuat** sampai kontrak provider dan aturan klinis disetujui.
+- Tidak ada API key/provider nyata yang dipanggil.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:
@@ -492,5 +525,5 @@ Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus 
 - fallback AI diuji;
 - backup/restore dan penghapusan diuji (termasuk skenario Auth sukses + update
   status gagal serta rekonsiliasi);
-- migration 0001–0007 berhasil dari database kosong;
+- migration 0001–0008 berhasil dari database kosong;
 - uji beban terdokumentasi.

@@ -19,6 +19,8 @@ supabase/
                                         submit atomik + idempotensi
     20261214090007_expose_screening_rpc.sql
                                         wrapper public.submit_screening (service_role)
+    20261214090008_service_role_table_grants.sql
+                                        grant least-privilege service_role
   tests/
     rls_checks.sql                      skenario uji akses pengguna/admin
 functions/api/account/
@@ -41,7 +43,7 @@ tests/unit/                             unit test middleware, audit, otorisasi,
                                         reauth, transisi penghapusan
 ```
 
-Urutan wajib 0001 → 0007. Jangan mengubah migrasi yang sudah dijalankan; buat
+Urutan wajib 0001 → 0008. Jangan mengubah migrasi yang sudah dijalankan; buat
 migrasi baru. Migrasi 0004 sengaja gagal bila `consent_records` sudah berisi
 data (butuh backfill manual).
 
@@ -94,6 +96,10 @@ Catatan desain:
   adalah wrapper `SECURITY DEFINER` dengan `search_path = ''`; EXECUTE hanya
   untuk `service_role`, bukan `anon`/`authenticated`. Schema `private` tidak
   diekspos ke PostgREST.
+- `service_role` (server-only) diberi grant least-privilege oleh migrasi 0008:
+  SELECT untuk tabel baca, SELECT/INSERT/UPDATE untuk age band & permintaan
+  hapus, INSERT untuk audit, dan tanpa DML pada tabel yang belum dipakai
+  backend. Migrasi memverifikasi matriks ini dan RLS saat diterapkan.
 
 ## 3. Cara menjalankan migrasi
 
@@ -112,7 +118,7 @@ tinjau hasilnya sebelum push sebenarnya.
 
 ### Opsi B — SQL Editor
 
-Salin isi setiap file secara berurutan (0001 sampai 0007) ke SQL Editor proyek
+Salin isi setiap file secara berurutan (0001 sampai 0008) ke SQL Editor proyek
 Supabase, satu per satu. Berhenti jika ada error.
 
 ### Opsi C — psql
@@ -125,7 +131,8 @@ psql "$SUPABASE_DB_URL" -v ON_ERROR_STOP=1 \
   -f supabase/migrations/20261214090004_hardening_p0.sql \
   -f supabase/migrations/20261214090005_age_band_and_deletion.sql \
   -f supabase/migrations/20261214090006_screening_submission.sql \
-  -f supabase/migrations/20261214090007_expose_screening_rpc.sql
+  -f supabase/migrations/20261214090007_expose_screening_rpc.sql \
+  -f supabase/migrations/20261214090008_service_role_table_grants.sql
 ```
 
 Gunakan connection string database (bukan anon key). Jangan pernah
@@ -292,7 +299,7 @@ Skenario yang diuji:
 
 ## 9. Checklist pengujian di Supabase nyata (wajib sebelum rilis)
 
-1. Terapkan 0001–0007 pada proyek test baru; pastikan tidak ada error.
+1. Terapkan 0001–0008 pada proyek test baru; pastikan tidak ada error.
 2. Signup email/password → profil otomatis (trigger) terbentuk; metadata
    `display_name` panjang/spasi tidak menggagalkan signup.
 3. Jalankan `supabase/tests/rls_checks.sql` dengan 4 akun nyata di SQL Editor.

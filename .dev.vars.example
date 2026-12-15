@@ -1,5 +1,17 @@
 # Contoh variabel runtime lokal (Wrangler Pages Functions).
-# Salin ke .dev.vars untuk pengujian manual; .dev.vars tidak masuk Git.
-# Nilai di bawah hanya untuk mock lokal — jangan pakai kredensial production.
-SUPABASE_URL=http://127.0.0.1:54321
-SUPABASE_SERVICE_ROLE_KEY=local-mock-service-role-key
+# Salin ke .dev.vars (gitignored). Jangan commit nilai asli.
+#
+# Mock lokal (opsional, untuk runtime manual):
+# SUPABASE_URL=http://127.0.0.1:54321
+# SUPABASE_SERVICE_ROLE_KEY=local-mock-service-role-key
+#
+# Staging: isi lewat .dev.vars lokal; jangan pernah masukkan ke source/Git.
+# Gunakan service_role key dari Supabase Dashboard (server-only).
+SUPABASE_URL=
+SUPABASE_SERVICE_ROLE_KEY=
+
+# TokenHarbor (server-only). Isi hanya setelah kontrak API diverifikasi.
+TOKENHARBOR_API_KEY=
+TOKENHARBOR_BASE_URL=
+TOKENHARBOR_MODEL=
+TOKENHARBOR_TIMEOUT_MS=8000
