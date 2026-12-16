@@ -26,7 +26,7 @@ const initialValues: RegisterValues = {
 }
 
 export function RegisterPage() {
-  useDocumentTitle('Daftar - HEMOSYS')
+  useDocumentTitle('Daftar - SIRANI')
 
   const { signUp } = useAuth()
   const navigate = useNavigate()
@@ -94,7 +94,7 @@ export function RegisterPage() {
       return
     }
 
-    navigate('/dashboard', { replace: true })
+    navigate('/consent', { replace: true })
   }
 
   return (
@@ -122,7 +122,7 @@ export function RegisterPage() {
                 <strong className="break-all font-semibold text-ink">
                   {confirmationEmail}
                 </strong>
-                . Buka tautan tersebut sebelum masuk ke HEMOSYS.
+                . Buka tautan tersebut sebelum masuk ke SIRANI.
               </p>
               <AuthAlert tone="info" className="mt-5">
                 Jika email belum muncul, periksa folder spam atau promosi.
@@ -140,11 +140,11 @@ export function RegisterPage() {
             <div>
               <Badge tone="brand">Akun baru</Badge>
               <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
-                Buat akun HEMOSYS
+                Buat akun SIRANI
               </h1>
               <p className="mt-2 text-sm leading-relaxed text-muted">
                 Daftar dengan email aktif. Data akun hanya dipakai untuk
-                mengakses fitur HEMOSYS.
+                mengakses fitur SIRANI.
               </p>
 
               {formError ? (
@@ -212,8 +212,16 @@ export function RegisterPage() {
               </form>
 
               <p className="mt-4 rounded-xl bg-surface-muted px-4 py-3 text-xs leading-relaxed text-muted">
-                Catatan: alur persetujuan pengguna di bawah umur belum aktif.
-                Pendaftaran ini belum disiapkan untuk peluncuran publik.
+                Setelah masuk, kamu akan diminta membaca dan menyetujui{' '}
+                <Link
+                  to="/privacy"
+                  className="font-semibold text-brand-700 underline-offset-4 hover:underline"
+                >
+                  Kebijakan Privasi
+                </Link>{' '}
+                sebelum data kesehatan diproses. Catatan: alur persetujuan wali
+                untuk pengguna 12-15 tahun belum tersedia, sehingga pendaftaran
+                ini belum disiapkan untuk peluncuran publik.
               </p>
 
               <div className="mt-6 border-t border-line pt-5 text-sm text-muted">

@@ -10,7 +10,7 @@ export interface TokenHarborMessage {
 
 // Prompt ini tidak boleh mengubah hasil rule engine. Model hanya menjelaskan
 // temuan yang sudah ada dan tidak menambah diagnosis, dosis, atau temuan baru.
-export const TOKENHARBOR_SYSTEM_PROMPT = `Anda adalah penjelas edukasi kesehatan untuk HEMOSYS. Anda membantu remaja putri usia 12-15 tahun memahami temuan skrining awal dengan bahasa Indonesia yang sederhana, empatik, dan tidak menakut-nakuti.
+export const TOKENHARBOR_SYSTEM_PROMPT = `Anda adalah penjelas edukasi kesehatan untuk SIRANI. Anda membantu remaja putri usia 12-15 tahun memahami temuan skrining awal dengan bahasa Indonesia yang sederhana, empatik, dan tidak menakut-nakuti.
 
 ATURAN WAJIB:
 - Gunakan hanya data temuan yang diberikan. Jangan menambah, mengurangi, atau mengubah temuan.

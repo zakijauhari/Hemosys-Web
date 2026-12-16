@@ -33,7 +33,7 @@ function statusLabel(status: string): string {
 }
 
 export function ScreeningHistoryPage() {
-  useDocumentTitle('Riwayat Skrining — HEMOSYS')
+  useDocumentTitle('Riwayat Skrining — SIRANI')
 
   const { session } = useAuth()
   const token = session?.access_token
@@ -77,7 +77,7 @@ export function ScreeningHistoryPage() {
       <PageHeader
         eyebrow="Skrining SIRANI"
         title="Riwayat Skrining"
-        description="Daftar pengisian yang sudah kamu kirim. HEMOSYS tidak menampilkan interpretasi atau kategori risiko."
+        description="Daftar pengisian yang sudah kamu kirim. SIRANI tidak menampilkan interpretasi atau kategori risiko."
         badge={<Badge tone="neutral">Hanya milikmu</Badge>}
       />
 

@@ -90,6 +90,17 @@ export function createMockSupabase() {
         { id, display_name: `Pengguna ${id.slice(-1)}`, age_years: null },
       ]),
     ),
+    consentNotices: [
+      {
+        version: 'sirani-privacy-2026-12-draft',
+        title: 'Kebijakan Privasi SIRANI (draft)',
+        content_url: '/privacy',
+        content_hash: null,
+        effective_from: createdAt,
+        active: true,
+      },
+    ],
+    consentRecords: [],
     sessions: [
       {
         id: '00000000-0000-4000-9000-0000000000b1',
@@ -378,6 +389,9 @@ export function createMockSupabase() {
       state.authUsers.delete(id)
       state.profiles.delete(id)
       state.sessions = state.sessions.filter((session) => session.user_id !== id)
+      state.consentRecords = state.consentRecords.filter(
+        (record) => record.user_id !== id,
+      )
       for (const request of state.deletionRequests) {
         if (request.user_id === id) request.user_id = null
       }
@@ -401,6 +415,56 @@ export function createMockSupabase() {
     if (table === 'admin_audit_logs' && req.method === 'POST') {
       state.auditLogs.push({ ...body, created_at: nowIso() })
       return json(res, 201, undefined)
+    }
+
+    if (table === 'consent_notices' && req.method === 'GET') {
+      const rows = filterRows(state.consentNotices, search, ['version', 'active'])
+      const ordered = orderRows(search, rows)
+      const paged = paginateRows(search, ordered)
+      return sendRows(
+        req,
+        res,
+        paged.map((row) => columns(search, row)),
+        rows.length,
+      )
+    }
+
+    if (table === 'consent_records') {
+      if (req.method === 'GET') {
+        const rows = filterRows(state.consentRecords, search, [
+          'user_id',
+          'notice_version',
+          'purpose',
+          'status',
+        ])
+        const ordered = orderRows(search, rows)
+        const paged = paginateRows(search, ordered)
+        return sendRows(
+          req,
+          res,
+          paged.map((row) => columns(search, row)),
+          rows.length,
+        )
+      }
+      if (req.method === 'POST') {
+        const list = Array.isArray(body) ? body : [body]
+        for (const row of list) {
+          state.consentRecords.push({
+            id: crypto.randomUUID(),
+            user_id: row.user_id,
+            notice_version: row.notice_version,
+            status: row.status ?? 'granted',
+            actor_type: row.actor_type ?? 'self',
+            consent_method: row.consent_method ?? 'digital',
+            evidence_ref: row.evidence_ref ?? null,
+            age_band_at_consent: row.age_band_at_consent ?? null,
+            purpose: row.purpose ?? 'health_data',
+            decided_at: nowIso(),
+            created_at: nowIso(),
+          })
+        }
+        return json(res, 201, undefined)
+      }
     }
 
     if (table === 'profile_age_bands') {

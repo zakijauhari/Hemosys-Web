@@ -1,4 +1,4 @@
-# HEMOSYS — Testing Strategy
+# SIRANI — Testing Strategy
 
 **Versi:** 1.0-draft
 

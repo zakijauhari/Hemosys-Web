@@ -54,6 +54,21 @@ const ScreeningDetailPage = lazy(() =>
     default: module.ScreeningDetailPage,
   })),
 )
+const TtdChecklistPage = lazy(() =>
+  import('../pages/TtdChecklistPage').then((module) => ({
+    default: module.TtdChecklistPage,
+  })),
+)
+const PrivacyPage = lazy(() =>
+  import('../pages/PrivacyPage').then((module) => ({
+    default: module.PrivacyPage,
+  })),
+)
+const ConsentPage = lazy(() =>
+  import('../pages/ConsentPage').then((module) => ({
+    default: module.ConsentPage,
+  })),
+)
 
 export function AppRoutes() {
   return (
@@ -64,6 +79,7 @@ export function AppRoutes() {
           <Route index element={<LandingPage />} />
           <Route path="education" element={<EducationPage />} />
           <Route path="education/:slug" element={<EducationArticlePage />} />
+          <Route path="privacy" element={<PrivacyPage />} />
           <Route element={<PublicOnlyRoute />}>
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />
@@ -74,9 +90,11 @@ export function AppRoutes() {
           <Route element={<AppLayout />}>
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
+            <Route path="consent" element={<ConsentPage />} />
             <Route path="screening" element={<ScreeningPage />} />
             <Route path="screening/history" element={<ScreeningHistoryPage />} />
             <Route path="screening/history/:id" element={<ScreeningDetailPage />} />
+            <Route path="ttd" element={<TtdChecklistPage />} />
           </Route>
         </Route>
       </Routes>

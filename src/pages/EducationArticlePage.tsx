@@ -25,8 +25,8 @@ export function EducationArticlePage() {
 
   useDocumentTitle(
     article
-      ? `${article.title} — HEMOSYS`
-      : 'Artikel tidak ditemukan — HEMOSYS',
+      ? `${article.title} — SIRANI`
+      : 'Artikel tidak ditemukan — SIRANI',
     article?.summary,
   )
 
@@ -145,7 +145,7 @@ export function EducationArticlePage() {
             Ingin merangkum faktor risikomu?
           </h2>
           <p className="mt-1 text-sm leading-relaxed text-muted">
-            Skrining awal HEMOSYS bersifat edukatif, bukan diagnosis.
+            Skrining awal SIRANI bersifat edukatif, bukan diagnosis.
           </p>
         </div>
         <Link

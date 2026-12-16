@@ -1,4 +1,5 @@
 import type { PagesFunction } from '@cloudflare/workers-types'
+import { clientIp, enforceRateLimit } from '../_lib/rate-limit'
 import { HttpError } from '../admin/_lib/authorize'
 import { errorResponse, json } from '../admin/_lib/guard'
 import type { Env } from '../admin/_lib/types'
@@ -9,6 +10,7 @@ import { isAgeBand, readJsonObject } from './_lib/validation'
 // Kelompok usia adalah deklarasi mandiri, bukan verifikasi identitas.
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
+    await enforceRateLimit(context.env, 'auth', clientIp(context.request))
     const { client, userId } = await requireUser(context.request, context.env)
     const { data, error } = await client
       .from('profile_age_bands')
@@ -28,6 +30,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 // PUT /api/account/age-band — tulis hanya lewat backend (service role).
 export const onRequestPut: PagesFunction<Env> = async (context) => {
   try {
+    await enforceRateLimit(context.env, 'auth', clientIp(context.request))
     const { client, userId } = await requireUser(context.request, context.env)
     const body = await readJsonObject(context.request)
     if (!isAgeBand(body.age_band)) {

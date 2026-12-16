@@ -42,8 +42,8 @@ const plannedFeatures = [
 
 export function LandingPage() {
   useDocumentTitle(
-    'HEMOSYS — Edukasi & skrining awal anemia',
-    'Edukasi dan skrining awal faktor risiko anemia untuk remaja putri dalam bahasa sederhana. Hasil skrining bersifat edukatif, bukan diagnosis.',
+    'SIRANI — Skrining Risiko Anemia',
+    'Skrining risiko anemia untuk remaja putri dalam bahasa sederhana. Hasil skrining bersifat edukatif, bukan diagnosis.',
   )
 
   return (
@@ -56,13 +56,13 @@ export function LandingPage() {
 
         <Container className="relative grid gap-12 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-24">
           <div className="max-w-2xl">
-            <Badge tone="brand">Edukasi &amp; skrining awal</Badge>
+            <Badge tone="brand">Skrining Risiko Anemia</Badge>
             <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.4rem] lg:leading-[1.05]">
               Kenali faktor risiko anemia,{' '}
               <span className="text-brand-700">mulai dari langkah kecil.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              HEMOSYS membantu remaja putri mempelajari anemia dan merangkum
+              SIRANI membantu remaja putri mempelajari anemia dan merangkum
               faktor risiko melalui edukasi serta kuesioner awal. Hasilnya
               bersifat edukatif, bukan diagnosis dan bukan pengganti
               pemeriksaan tenaga kesehatan.
@@ -147,13 +147,13 @@ export function LandingPage() {
         <Container>
           <div className="max-w-2xl">
             <p className="text-xs font-semibold uppercase tracking-[0.18em] text-brand-700">
-              Tentang HEMOSYS
+              Tentang SIRANI
             </p>
             <h2 className="mt-3 text-3xl font-extrabold tracking-tight text-ink sm:text-4xl">
               Edukasi dulu, kesimpulan belakangan.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-muted">
-              HEMOSYS tidak dimulai dari skor atau label. Aplikasi ini
+              SIRANI tidak dimulai dari skor atau label. Aplikasi ini
               dirancang untuk membantu remaja putri memahami informasi penting
               tentang anemia dan kebiasaan sehari-hari, serta mengenali kapan
               perlu mencari pendampingan tenaga kesehatan.
@@ -275,10 +275,10 @@ export function LandingPage() {
               </span>
               <div>
                 <h2 className="text-2xl font-extrabold tracking-tight text-ink">
-                  HEMOSYS bukan alat diagnosis.
+                  SIRANI bukan alat diagnosis.
                 </h2>
                 <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted sm:text-base">
-                  HEMOSYS tidak menggantikan pemeriksaan Hb, konsultasi, atau
+                  SIRANI tidak menggantikan pemeriksaan Hb, konsultasi, atau
                   penanganan oleh tenaga kesehatan. Aplikasi ini tidak memberi
                   resep, dosis, atau jadwal TTD. Jika kamu mengalami keluhan,
                   carilah bantuan tenaga kesehatan.
@@ -299,7 +299,7 @@ export function LandingPage() {
             <div className="relative flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
               <div className="max-w-2xl">
                 <h2 className="text-2xl font-extrabold tracking-tight text-white sm:text-3xl">
-                  Siap mengenal HEMOSYS lebih dekat?
+                  Siap mengenal SIRANI lebih dekat?
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
                   Buat akun untuk mulai. Skrining dan fitur data pengguna masih

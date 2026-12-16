@@ -1,4 +1,5 @@
 import type { PagesFunction } from '@cloudflare/workers-types'
+import { enforceRateLimit } from '../../_lib/rate-limit'
 import { requireUser } from '../../account/_lib/auth'
 import { buildDeterministicExplanation } from '../../ai/_lib/deterministic'
 import {
@@ -70,6 +71,7 @@ export function createExplanationHandler(
         context.request,
         context.env,
       )
+      await enforceRateLimit(context.env, 'ai_explanation', userId)
       const session = await client
         .from('screening_sessions')
         .select(SESSION_COLUMNS)

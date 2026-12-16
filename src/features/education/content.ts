@@ -155,8 +155,8 @@ export const educationArticles: EducationArticle[] = [
       {
         type: 'callout',
         tone: 'info',
-        title: 'HEMOSYS tidak mendiagnosis anemia',
-        text: 'Skrining HEMOSYS hanya merangkum faktor yang perlu diperhatikan. Hasilnya bukan diagnosis dan tidak menggantikan pemeriksaan Hb atau konsultasi dengan tenaga kesehatan.',
+        title: 'SIRANI tidak mendiagnosis anemia',
+        text: 'Skrining SIRANI hanya merangkum faktor yang perlu diperhatikan. Hasilnya bukan diagnosis dan tidak menggantikan pemeriksaan Hb atau konsultasi dengan tenaga kesehatan.',
       },
       {
         type: 'faq',
@@ -172,9 +172,9 @@ export const educationArticles: EducationArticle[] = [
               'Sebagian faktor risiko, seperti asupan zat besi yang kurang, bisa diperbaiki melalui pola makan dan program pencegahan. Namun penyebab anemia perlu dinilai oleh tenaga kesehatan.',
           },
           {
-            question: 'Apakah HEMOSYS bisa memberi diagnosis?',
+            question: 'Apakah SIRANI bisa memberi diagnosis?',
             answer:
-              'Tidak. HEMOSYS adalah alat edukasi dan skrining awal faktor risiko, bukan alat diagnosis atau pengganti pemeriksaan medis.',
+              'Tidak. SIRANI adalah alat edukasi dan skrining awal faktor risiko, bukan alat diagnosis atau pengganti pemeriksaan medis.',
           },
         ],
       },
@@ -592,6 +592,167 @@ export const educationArticles: EducationArticle[] = [
             question: 'Apakah TTD menggantikan makanan sumber zat besi?',
             answer:
               'Tidak. TTD adalah suplemen pencegahan. Makanan bergizi seimbang tetap dibutuhkan untuk memenuhi kebutuhan energi, protein, vitamin, dan mineral lain.',
+          },
+        ],
+      },
+    ],
+  },
+  {
+    slug: 'kapan-harus-ke-nakes',
+    title: 'Kapan Harus ke NAKES?',
+    summary:
+      'NAKES adalah tenaga kesehatan. Kenali kapan keluhan perlu dibicarakan, kapan perlu pemeriksaan lebih lanjut, dan kapan perlu pertolongan segera. Halaman ini edukasi, bukan diagnosis.',
+    category: 'dasar',
+    illustration: 'anemia',
+    updatedAt: '16 Desember 2026',
+    referenceIds: [
+      'who-anaemia',
+      'who-menstrual-health',
+      'kemkes-buku-saku-anemia',
+      'kemkes-anemia-remaja',
+    ],
+    blocks: [
+      {
+        type: 'paragraph',
+        text: 'NAKES adalah singkatan dari tenaga kesehatan, misalnya dokter, perawat, bidan, atau petugas kesehatan di puskesmas. Halaman ini membantumu memahami kapan sebaiknya berkonsultasi, kapan perlu pemeriksaan lebih lanjut, dan kapan perlu pertolongan segera. Ini bukan alat diagnosis.',
+      },
+      {
+        type: 'heading',
+        text: 'A. Konsultasi dengan tenaga kesehatan',
+      },
+      {
+        type: 'paragraph',
+        text: 'Konsultasi bukan berarti kamu pasti sakit. Konsultasi adalah cara aman untuk memeriksa keluhan yang mengganggu dan mendapatkan penjelasan yang tepat.',
+      },
+      {
+        type: 'list',
+        items: [
+          'Keluhan yang berulang atau mengganggu kegiatan sekolah, tidur, atau aktivitas sehari-hari.',
+          'Kelelahan, pusing, atau keluhan lain yang menetap dan tidak membaik dengan istirahat.',
+          'Pola menstruasi yang dirasakan tidak biasa, misalnya perdarahan yang menurutmu sangat banyak atau berlangsung lama.',
+          'Temuan skrining SIRANI atau hasil Hb yang perlu dibahas lebih lanjut.',
+        ],
+      },
+      {
+        type: 'callout',
+        tone: 'info',
+        title: 'Tidak perlu menunggu berat',
+        text: 'Bicarakan keluhan lebih awal dengan orang tua, guru, atau tenaga kesehatan. Semakin cepat dibicarakan, semakin cepat pula kamu mendapat penjelasan yang sesuai.',
+      },
+      {
+        type: 'heading',
+        text: 'B. Pemeriksaan lebih lanjut',
+      },
+      {
+        type: 'paragraph',
+        text: 'Pemeriksaan Hb adalah salah satu cara tenaga kesehatan menilai apakah kamu anemia. Gejala saja tidak cukup untuk memastikan anemia karena lelah dan pusing juga bisa disebabkan oleh banyak kondisi lain.',
+      },
+      {
+        type: 'list',
+        items: [
+          'Jika keluhan menetap atau memburuk, tanyakan apakah perlu pemeriksaan Hb.',
+          'Jika hasil skrining SIRANI menunjukkan temuan yang perlu diperhatikan, diskusikan langkah berikutnya dengan tenaga kesehatan.',
+          'Jika kamu memiliki kondisi khusus atau sedang menjalani pengobatan, tanyakan apakah perlu pemeriksaan tambahan.',
+        ],
+      },
+      {
+        type: 'callout',
+        tone: 'info',
+        title: 'Skrining bukan diagnosis',
+        text: 'Hasil skrining SIRANI hanya merangkum faktor risiko. Pemeriksaan dan penilaian tenaga kesehatan tetap diperlukan untuk mengetahui penyebab keluhan.',
+      },
+      {
+        type: 'heading',
+        text: 'C. Pertolongan segera',
+      },
+      {
+        type: 'paragraph',
+        text: 'Beberapa kondisi memerlukan pertolongan medis segera. WHO menyebut anemia berat dapat menimbulkan gejala serius seperti napas cepat, jantung berdebar cepat, pucat pada selaput lendir, dan pusing saat berdiri.',
+      },
+      {
+        type: 'list',
+        items: [
+          'Napas terasa sangat berat atau cepat.',
+          'Jantung berdebar sangat cepat.',
+          'Pucat pada selaput lendir, misalnya di dalam mulut.',
+          'Pusing berat saat berdiri.',
+          'Perdarahan menstruasi yang sangat banyak atau berlangsung lama.',
+        ],
+      },
+      {
+        type: 'callout',
+        tone: 'warning',
+        title: 'Segera minta bantuan',
+        text: 'Jika keluhan di atas muncul atau memburuk dengan cepat, segera minta bantuan orang dewasa dan cari pertolongan tenaga kesehatan. Jangan menunggu sampai keadaan memburuk.',
+      },
+      {
+        type: 'heading',
+        text: 'Apa yang perlu disampaikan saat konsultasi?',
+      },
+      {
+        type: 'list',
+        items: [
+          'Keluhan utama dan sudah berapa lama dirasakan.',
+          'Seberapa sering keluhan muncul dan apa yang membuatnya lebih baik atau lebih buruk.',
+          'Pola menstruasi terakhir, termasuk lamanya dan seberapa banyak perdarahan.',
+          'Obat, suplemen, atau TTD yang sedang diminum.',
+          'Riwayat pemeriksaan Hb, jika ada, dan hasil skrining SIRANI.',
+          'Pertanyaan atau kekhawatiran yang ingin kamu tanyakan.',
+        ],
+      },
+      {
+        type: 'heading',
+        text: 'Informasi yang sebaiknya dibawa',
+      },
+      {
+        type: 'list',
+        items: [
+          'Catatan keluhan dan tanggalnya.',
+          'Hasil pemeriksaan atau skrining yang pernah dilakukan, jika ada.',
+          'Catatan obat, suplemen, atau TTD yang sedang dikonsumsi.',
+          'Buku KIA/KMS remaja atau catatan kesehatan sekolah, jika ada.',
+          'Nama dan nomor kontak orang tua, wali, atau orang dewasa tepercaya.',
+        ],
+      },
+      {
+        type: 'heading',
+        text: 'Mengapa sebaiknya tidak menangani keluhan sendiri?',
+      },
+      {
+        type: 'paragraph',
+        text: 'Menebak penyebab keluhan atau mengonsumsi suplemen tanpa arahan dapat menunda penanganan yang tepat. Anemia memiliki banyak penyebab, dan penanganannya bergantung pada penyebab tersebut. Hanya tenaga kesehatan yang dapat menilai kondisimu secara utuh.',
+      },
+      {
+        type: 'heading',
+        text: 'Peran orang tua atau orang dewasa tepercaya',
+      },
+      {
+        type: 'paragraph',
+        text: 'Orang tua, wali, guru, atau orang dewasa tepercaya dapat membantumu membuat janji dengan tenaga kesehatan, menemanimu saat konsultasi, dan memastikan kamu mengikuti anjuran. Meminta bantuan adalah langkah yang bertanggung jawab, bukan tanda lemah.',
+      },
+      {
+        type: 'callout',
+        tone: 'info',
+        title: 'Edukasi, bukan pengganti pemeriksaan',
+        text: 'Halaman ini bersifat edukatif dan tidak menggantikan pemeriksaan, diagnosis, atau saran medis dari tenaga kesehatan.',
+      },
+      {
+        type: 'faq',
+        items: [
+          {
+            question: 'Apakah harus ke tenaga kesehatan jika hanya merasa lelah?',
+            answer:
+              'Jika lelah menetap, berulang, atau mengganggu aktivitas, sebaiknya konsultasikan. Tidak perlu menunggu sampai keluhan menjadi berat.',
+          },
+          {
+            question: 'Apakah skrining SIRANI bisa menggantikan pemeriksaan Hb?',
+            answer:
+              'Tidak. Skrining SIRANI hanya merangkum faktor risiko. Pemeriksaan Hb dan penilaian tenaga kesehatan tetap diperlukan.',
+          },
+          {
+            question: 'Apakah boleh minum TTD sendiri saat merasa lemas?',
+            answer:
+              'Ikuti program TTD sesuai arahan sekolah atau tenaga kesehatan. Jangan menambah dosis atau mengonsumsi suplemen lain tanpa arahan.',
           },
         ],
       },

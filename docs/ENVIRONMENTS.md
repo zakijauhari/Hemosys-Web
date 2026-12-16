@@ -1,4 +1,4 @@
-# HEMOSYS — Environment Architecture & Local-First Development
+# SIRANI — Environment Architecture & Local-First Development
 
 Status: frontend lokal/staging. Proyek staging Supabase Cloud sudah terhubung
 dan migrasi 0001–0008 diterapkan. Frontend staging memakai kredensial

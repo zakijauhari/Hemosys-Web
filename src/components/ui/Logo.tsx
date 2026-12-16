@@ -38,7 +38,7 @@ export function Logo({ className, inverse = false }: LogoProps) {
             inverse ? 'text-white' : 'text-ink',
           )}
         >
-          HEMOSYS
+          SIRANI
         </span>
         <span
           className={cx(
@@ -46,7 +46,7 @@ export function Logo({ className, inverse = false }: LogoProps) {
             inverse ? 'text-white/60' : 'text-muted',
           )}
         >
-          Edukasi &amp; skrining awal
+          Skrining Risiko Anemia
         </span>
       </span>
     </span>

@@ -1,4 +1,4 @@
-# HEMOSYS — Keputusan yang Masih Menunggu Persetujuan
+# SIRANI — Keputusan yang Masih Menunggu Persetujuan
 
 Dokumen ini mencatat keputusan yang sudah diambil dan hal yang **belum final**.
 Tidak ada aturan klinis, masa retensi, atau alur hukum baru yang ditetapkan di
@@ -166,3 +166,24 @@ Ditunda (tidak menghambat implementasi): penggunaan status `processed` untuk
 penjelasan AI, dan kebijakan pembacaan future minor contract di luar
 `hemosys-result/1.0`. Tidak ada keputusan klinis baru; integrasi tetap
 `PENDING_CLINICAL_REVIEW`.
+
+## Consent dan privasi (Stage 7.2) �" sebagian diputuskan, sisanya menunggu
+
+Diputuskan untuk implementasi teknis (dapat diubah bila institusi memutuskan
+lain):
+
+- Persetujuan dipisah per `purpose`: `service`, `health_data`, `ai_explanation`.
+- `POST /api/screenings` fail-closed: tanpa consent `service` + `health_data`
+  untuk versi notis aktif, request ditolak `403`.
+- Teks notis privasi dibuat sebagai **draft** (`sirani-privacy-2026-12-draft`,
+  `/privacy`); bukan klaim kepatuhan.
+- Persetujuan AI belum diaktifkan; schema tetap siap.
+
+Belum diputuskan / menunggu peninjauan (jangan diterapkan sepihak):
+
+- Persetujuan wali 12–15 tahun: verifikasi, format rekaman, dan penegakan.
+- Penarikan consent: cara pengguna menarik, efek ke data/catatan yang ada.
+- Kebijakan retensi final, jadwal purge, dan masa simpan cadangan/PITR.
+- Kontak pengelola, kanal pengaduan, dan tinjauan hukum atas teks notis.
+- Perlukah gating consent untuk TTD dan riwayat skrining.
+- Pengaktifan AI untuk data kesehatan nyata dan consent terpisahnya.

@@ -11,6 +11,7 @@ import {
 } from '../components/ui/Icons'
 import { PageHeader } from '../components/ui/PageHeader'
 import { EducationIllustration } from '../features/education/illustrations'
+import { InfographicGallery } from '../features/education/InfographicGallery'
 import {
   educationArticles,
   educationCategories,
@@ -26,7 +27,7 @@ type CategoryFilter = EducationCategoryId | 'semua'
 
 export function EducationPage() {
   useDocumentTitle(
-    'Edukasi — HEMOSYS',
+    'Edukasi — SIRANI',
     'Materi singkat tentang anemia, zat besi, gizi seimbang, menstruasi, dan Tablet Tambah Darah untuk remaja putri.',
   )
 
@@ -131,7 +132,10 @@ export function EducationPage() {
           })}
         </div>
 
-        <div className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        <div
+          className="mt-6 grid gap-5 sm:grid-cols-2 lg:grid-cols-3"
+          data-testid="education-article-grid"
+        >
           {visibleArticles.map((article) => (
             <Card key={article.slug} className="flex h-full flex-col p-6">
               <div className="flex items-start justify-between gap-3">
@@ -163,6 +167,8 @@ export function EducationPage() {
         </div>
       </section>
 
+      <InfographicGallery />
+
       <Card className="mt-10 overflow-hidden bg-brand-800 p-6 text-white sm:p-8">
         <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
           <div className="max-w-2xl">
@@ -173,7 +179,7 @@ export function EducationPage() {
               Ingin merangkum faktor risikomu?
             </h2>
             <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
-              Skrining awal HEMOSYS membantumu mencatat faktor yang perlu
+              Skrining awal SIRANI membantumu mencatat faktor yang perlu
               diperhatikan. Hasilnya edukatif, bukan diagnosis.
             </p>
           </div>
@@ -205,7 +211,7 @@ export function EducationPage() {
             </h2>
             <p className="mt-2 max-w-3xl text-sm leading-relaxed text-muted">
               Materi disusun dari sumber resmi dan akan ditinjau kembali secara
-              berkala. HEMOSYS tidak memberikan diagnosis, resep, atau dosis
+              berkala. SIRANI tidak memberikan diagnosis, resep, atau dosis
               pribadi. Untuk keluhan atau keputusan pengobatan, konsultasikan
               dengan tenaga kesehatan.
             </p>

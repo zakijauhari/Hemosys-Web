@@ -1,4 +1,4 @@
-# HEMOSYS — System Design
+# SIRANI — System Design
 
 **Versi:** 1.0-draft
 

@@ -1,3 +1,9 @@
+// Binding rate limiting Cloudflare (`limit({ key })`). Semua opsional: bila
+// tidak dikonfigurasi, rate limiting dilewati (fail open) — lihat _lib/rate-limit.
+export interface RateLimitBinding {
+  limit(input: { key: string }): Promise<{ success: boolean }>
+}
+
 export interface Env {
   SUPABASE_URL: string
   SUPABASE_SERVICE_ROLE_KEY: string
@@ -5,4 +11,11 @@ export interface Env {
   TOKENHARBOR_BASE_URL?: string
   TOKENHARBOR_MODEL?: string
   TOKENHARBOR_TIMEOUT_MS?: string
+  RATE_LIMIT?: RateLimitBinding
+  RATE_LIMIT_AUTH?: RateLimitBinding
+  RATE_LIMIT_SCREENING?: RateLimitBinding
+  RATE_LIMIT_CONSENT?: RateLimitBinding
+  RATE_LIMIT_TTD?: RateLimitBinding
+  RATE_LIMIT_AI?: RateLimitBinding
+  RATE_LIMIT_DELETION?: RateLimitBinding
 }

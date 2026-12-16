@@ -136,7 +136,7 @@ function AgeBandSection({ token }: { token: string }) {
           <h2 className="text-xl font-bold text-ink">Kelompok usia</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Kelompok usia adalah deklarasi mandiri dan belum diverifikasi
-            secara independen. HEMOSYS tidak menyimpan tanggal atau tahun
+            secara independen. SIRANI tidak menyimpan tanggal atau tahun
             lahir, dan tidak mengisi kelompok usia dari jawaban kuesioner.
           </p>
         </div>
@@ -496,7 +496,7 @@ function DeletionSection({ token }: { token: string }) {
 }
 
 export function ProfilePage() {
-  useDocumentTitle('Profil — HEMOSYS')
+  useDocumentTitle('Profil — SIRANI')
 
   const { user, session } = useAuth()
   const token = session?.access_token ?? ''

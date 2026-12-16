@@ -17,7 +17,9 @@ import {
   RESULT_CONTRACT_VERSION,
   RULESET_VERSION,
 } from '../../../src/features/screening/version'
+import { enforceRateLimit } from '../_lib/rate-limit'
 import { requireUser } from '../account/_lib/auth'
+import { hasGrantedHealthConsent } from '../account/_lib/consent'
 import { readJsonObject } from '../account/_lib/validation'
 import { HttpError } from '../admin/_lib/authorize'
 import { errorResponse, json } from '../admin/_lib/guard'
@@ -50,10 +52,33 @@ async function readResult(client: SupabaseClient, sessionId: string) {
   return mapStoredResult(row.data)
 }
 
+export interface ScreeningHandlerDeps {
+  requireUser?: typeof requireUser
+  hasHealthConsent?: typeof hasGrantedHealthConsent
+}
+
 // POST /api/screenings — evaluasi server-side + simpan atomik (idempoten).
-export const onRequestPost: PagesFunction<Env> = async (context) => {
+export function createScreeningPostHandler(
+  deps: ScreeningHandlerDeps = {},
+): PagesFunction<Env> {
+  const requireUserFn = deps.requireUser ?? requireUser
+  const hasConsentFn = deps.hasHealthConsent ?? hasGrantedHealthConsent
+
+  return async (context) => {
   try {
-    const { client, userId } = await requireUser(context.request, context.env)
+    const { client, userId } = await requireUserFn(context.request, context.env)
+
+    await enforceRateLimit(context.env, 'screening_submit', userId)
+
+    // Consent dibaca dari database server, bukan dari body. Manipulasi
+    // frontend tidak dapat melewati pemeriksaan ini.
+    if (!(await hasConsentFn(client, userId))) {
+      throw new HttpError(
+        403,
+        'Persetujuan privasi dan pemrosesan data kesehatan diperlukan',
+      )
+    }
+
     const body = await readJsonObject(context.request)
 
     for (const key of Object.keys(body)) {
@@ -149,7 +174,10 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
   } catch (error) {
     return errorResponse(error)
   }
+  }
 }
+
+export const onRequestPost = createScreeningPostHandler()
 
 // GET /api/screenings?page=1&page_size=10 — riwayat milik sendiri.
 export const onRequestGet: PagesFunction<Env> = async (context) => {

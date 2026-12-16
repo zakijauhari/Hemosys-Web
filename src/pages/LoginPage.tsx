@@ -25,7 +25,7 @@ const initialValues: LoginValues = {
 }
 
 export function LoginPage() {
-  useDocumentTitle('Masuk - HEMOSYS')
+  useDocumentTitle('Masuk - SIRANI')
 
   const { signIn } = useAuth()
   const navigate = useNavigate()
@@ -95,7 +95,7 @@ export function LoginPage() {
         <Card className="p-6 sm:p-8">
           <Badge tone="brand">Akun</Badge>
           <h1 className="mt-4 text-3xl font-extrabold tracking-tight text-ink">
-            Masuk ke HEMOSYS
+            Masuk ke SIRANI
           </h1>
           <p className="mt-2 text-sm leading-relaxed text-muted">
             Gunakan email dan kata sandi akunmu untuk melanjutkan ke ruang

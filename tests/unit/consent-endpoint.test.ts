@@ -1,0 +1,196 @@
+import { describe, expect, it, vi } from 'vitest'
+import type { PagesFunction } from '@cloudflare/workers-types'
+import type { SupabaseClient } from '@supabase/supabase-js'
+import type { Env } from '../../functions/api/admin/_lib/types'
+import { createConsentHandlers } from '../../functions/api/account/consent'
+
+const ownerId = '00000000-0000-4000-8000-00000000000a'
+const notice = {
+  version: 'sirani-privacy-2026-12-draft',
+  title: 'Kebijakan Privasi SIRANI (draft)',
+  content_url: '/privacy',
+  effective_from: '2026-12-01T00:00:00Z',
+}
+
+function fakeClient(options: {
+  notice?: typeof notice | null
+  ageBand?: string | null
+  records?: Record<string, unknown>[]
+}) {
+  const records = [...(options.records ?? [])]
+  const inserted: Record<string, unknown>[] = []
+
+  function builder(table: string) {
+    const api: Record<string, unknown> = {}
+    api.select = () => api
+    api.eq = () => api
+    api.order = () => api
+    api.limit = () => api
+    api.maybeSingle = async () => {
+      if (table === 'consent_notices') {
+        return {
+          data: options.notice === undefined ? notice : options.notice,
+          error: null,
+        }
+      }
+      if (table === 'profile_age_bands') {
+        return {
+          data:
+            options.ageBand === undefined
+              ? { age_band: '16_17' }
+              : options.ageBand === null
+                ? null
+                : { age_band: options.ageBand },
+          error: null,
+        }
+      }
+      return { data: null, error: null }
+    }
+    api.insert = (rows: Record<string, unknown> | Record<string, unknown>[]) => {
+      const list = Array.isArray(rows) ? rows : [rows]
+      inserted.push(...list)
+      for (const row of list) {
+        records.push({
+          ...row,
+          status: 'granted',
+          decided_at: '2026-12-05T00:00:00Z',
+        })
+      }
+      return { error: null }
+    }
+    api.then = (
+      resolve: (value: unknown) => unknown,
+      reject?: (error: unknown) => unknown,
+    ) => {
+      const result =
+        table === 'consent_records'
+          ? { data: records, error: null }
+          : { data: null, error: null }
+      return Promise.resolve(result).then(resolve, reject)
+    }
+    return api
+  }
+
+  const client = { from: (table: string) => builder(table) }
+  return { client: client as unknown as SupabaseClient, inserted, records }
+}
+
+function makeHandler(options: Parameters<typeof fakeClient>[0]) {
+  const { client, inserted, records } = fakeClient(options)
+  const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+  const handlers = createConsentHandlers({
+    requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+  })
+  return { ...handlers, inserted, records }
+}
+
+async function invoke(
+  handler: PagesFunction<Env>,
+  init: RequestInit = {},
+): Promise<Response> {
+  const request = new Request('http://localhost/api/account/consent', {
+    headers: { Authorization: 'Bearer token', 'content-type': 'application/json' },
+    ...init,
+  })
+  const context = {
+    request,
+    env: {} as Env,
+    params: {},
+  } as unknown as Parameters<PagesFunction<Env>>[0]
+  return handler(context)
+}
+
+describe('GET /api/account/consent', () => {
+  it('mengembalikan status belum setuju untuk pengguna baru', async () => {
+    const { onRequestGet } = makeHandler({ records: [] })
+    const response = await invoke(onRequestGet)
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body.can_use_health_data).toBe(false)
+    expect(body.notice).toMatchObject({ version: notice.version })
+  })
+})
+
+describe('POST /api/account/consent', () => {
+  it('mencatat persetujuan dengan field yang ditentukan server', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+      }),
+    })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body.can_use_health_data).toBe(true)
+    expect(inserted.map((row) => row.purpose)).toEqual([
+      'service',
+      'health_data',
+    ])
+    for (const row of inserted) {
+      expect(row.user_id).toBe(ownerId)
+      expect(row.actor_type).toBe('self')
+      expect(row.consent_method).toBe('digital')
+      expect(row.notice_version).toBe(notice.version)
+    }
+  })
+
+  it('menolak field yang memalsukan aktor atau pemilik', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+        actor_type: 'guardian',
+        user_id: 'orang-lain',
+      }),
+    })
+    expect(response.status).toBe(400)
+    expect(inserted).toHaveLength(0)
+  })
+
+  it('menolak bila salah satu persetujuan wajib tidak dicentang', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: false,
+      }),
+    })
+    expect(response.status).toBe(400)
+    expect(inserted).toHaveLength(0)
+  })
+
+  it('menolak versi notis yang sudah berubah', async () => {
+    const { onRequestPost } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: 'versi-lama',
+        service: true,
+        health_data: true,
+      }),
+    })
+    expect(response.status).toBe(409)
+  })
+
+  it('menolak tanpa kelompok usia agar tidak menebak usia', async () => {
+    const { onRequestPost, inserted } = makeHandler({ ageBand: null })
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+      }),
+    })
+    expect(response.status).toBe(400)
+    expect(inserted).toHaveLength(0)
+  })
+})

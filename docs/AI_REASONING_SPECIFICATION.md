@@ -1,4 +1,4 @@
-# HEMOSYS — AI Reasoning Specification
+# SIRANI — AI Reasoning Specification
 
 **Versi:** 1.3-draft (Stage 6.3.3 — safety and contract hardening)  
 **Provider rencana:** TokenHarbor (OpenAI-compatible) melalui backend.  
@@ -75,7 +75,7 @@ Aturan validasi backend:
 - `key_findings` hanya boleh berisi `finding_code` dari input, tepat satu kali.
 - `supporting_answers` hanya nomor pertanyaan yang mendukung.
 - `recommendations` hanya memakai ID katalog yang disetujui.
-- `sources` hanya sumber yang tersedia di katalog HEMOSYS.
+- `sources` hanya sumber yang tersedia di katalog SIRANI.
 - `disclaimer` wajib persis teks server-side.
 - `pregnancy_status` wajib `not_assessed`.
 - `scope_status=out_of_scope` wajib memakai `data_status=not_assessed`,

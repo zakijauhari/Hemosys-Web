@@ -221,6 +221,33 @@ describe('POST /api/screenings/:id/explanation', () => {
     expect(client.tables).toEqual(['screening_sessions', 'screening_results'])
   })
 
+  it('privacy gate default fail-closed (menolak bila tidak diaktifkan)', async () => {
+    const client = clientFor(
+      { id: sessionId, user_id: ownerId, status: 'submitted' },
+      resultRow,
+    )
+    const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+    const captured: { gate?: () => boolean } = {}
+    const createOrchestrator = vi.fn((_env, options) => {
+      captured.gate = options?.privacyGate
+      return {
+        config: { enabled: false },
+        explain: async () => {
+          throw new Error('provider harus tidak dipanggil')
+        },
+      }
+    }) as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator
+
+    const handler = createExplanationHandler({
+      requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator,
+    })
+    const response = await invoke(handler)
+    expect(response.status).toBe(200)
+    expect(typeof captured.gate).toBe('function')
+    expect(captured.gate?.()).toBe(false)
+  })
+
   it('respons tidak membocorkan metadata provider', async () => {
     const { handler } = handlerFor({})
     const response = await invoke(handler)

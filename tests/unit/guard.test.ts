@@ -29,7 +29,7 @@ function adminContext() {
 }
 
 function request(): Request {
-  return new Request('https://hemosys.test/api/admin/respondents', {
+  return new Request('https://sirani.test/api/admin/respondents', {
     headers: { Authorization: 'Bearer token' },
   })
 }

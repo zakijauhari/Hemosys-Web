@@ -654,7 +654,7 @@ function CompletionView({
 }
 
 export function ScreeningPage() {
-  useDocumentTitle('Kuesioner Skrining — HEMOSYS')
+  useDocumentTitle('Kuesioner Skrining — SIRANI')
 
   const [answers, setAnswers] = useState<QuestionnaireAnswers>(createEmptyAnswers)
   const [stepIndex, setStepIndex] = useState(0)
@@ -663,6 +663,7 @@ export function ScreeningPage() {
   const [completed, setCompleted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
+  const [consentRequired, setConsentRequired] = useState(false)
   const [savedResponse, setSavedResponse] = useState<CreatedScreeningResponse | null>(null)
   const clientRequestIdRef = useRef<string | null>(null)
   const submittingRef = useRef(false)
@@ -728,6 +729,7 @@ export function ScreeningPage() {
     if (submittingRef.current) return
     submittingRef.current = true
     setSubmitError(null)
+    setConsentRequired(false)
 
     const token = session?.access_token
     if (!token) {
@@ -750,6 +752,9 @@ export function ScreeningPage() {
       setSavedResponse(created)
       setCompleted(true)
     } catch (error) {
+      if (error instanceof ScreeningApiError && error.status === 403) {
+        setConsentRequired(true)
+      }
       setSubmitError(
         error instanceof ScreeningApiError
           ? error.message
@@ -1063,6 +1068,14 @@ export function ScreeningPage() {
                 <p className="mt-1 text-sm leading-relaxed text-red-800/80">
                   {submitError}
                 </p>
+                {consentRequired ? (
+                  <Link
+                    to="/consent?next=/screening"
+                    className="mt-2 inline-flex text-sm font-semibold text-red-800 underline"
+                  >
+                    Buka halaman persetujuan
+                  </Link>
+                ) : null}
               </div>
               <Button
                 variant="secondary"

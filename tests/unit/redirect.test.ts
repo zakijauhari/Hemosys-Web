@@ -26,7 +26,7 @@ describe('getSafeReturnPath', () => {
     expect(getSafeReturnPath({ from: 'https://evil.example/dashboard' })).toBeNull()
     expect(getSafeReturnPath({ from: '//evil.example/dashboard' })).toBeNull()
     expect(
-      getSafeReturnPath({ from: 'https://user:pass@hemosys.invalid/dashboard' }),
+      getSafeReturnPath({ from: 'https://user:pass@sirani.invalid/dashboard' }),
     ).toBeNull()
   })
 

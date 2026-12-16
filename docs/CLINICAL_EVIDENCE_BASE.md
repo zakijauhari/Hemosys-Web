@@ -1,4 +1,4 @@
-# HEMOSYS — Clinical Evidence Base
+# SIRANI — Clinical Evidence Base
 
 **Versi:** 1.5 (Stage 6.3.1 — AI-proposed implementation baseline)  
 **Tanggal akses sumber:** 16 Desember 2026  
@@ -52,14 +52,14 @@ Catatan akses:
   berhasil diekstrak/diperiksa. Dosis/jadwal terapi TTD tetap `BLOCKED`.
 - Pencarian awal Stage 6.2.2 tidak menemukan pedoman Indonesia lain untuk
   pemeriksaan/penanganan anemia remaja. Addendum §8 kemudian menemukan
-  S9/S10/S16; temuan itu tidak otomatis menjadi protokol HEMOSYS atau
+  S9/S10/S16; temuan itu tidak otomatis menjadi protokol SIRANI atau
   persetujuan klinis.
 
 ## 3. Ringkasan Bukti
 
 ### 3.0 Rekomendasi Kunci yang Berhasil Diverifikasi
 
-| Sumber | Bagian/rekomendasi | Aturan HEMOSYS | Batas |
+| Sumber | Bagian/rekomendasi | Aturan SIRANI | Batas |
 |---|---|---|---|
 | S1 | Tabel 2: anak 12–14 tahun nonpregnant girls <120 g/L; perempuan 15–65 nonpregnant <120 g/L | R-HB-001 | Hanya nonpregnant; perlu data kehamilan |
 | S1 | Tabel 3: severity 110–119 / 80–109 / <80 g/L untuk 12–14 girls dan nonpregnant 15–65 | R-HB-002 | Bukan penentu triage/rujukan |
@@ -164,7 +164,7 @@ Catatan akses:
   dapat lolos. Stage 6.3.3 menambahkan penjaga satuan teknis: nilai tiga digit
   g/dL (≥100) dikarantina sebagai kemungkinan input g/L tanpa menetapkan batas
   atas klinis universal.
-- Perbedaan pedoman antar sumber harus dicatat; HEMOSYS memakai pedoman yang
+- Perbedaan pedoman antar sumber harus dicatat; SIRANI memakai pedoman yang
   akan disetujui tenaga kesehatan.
 
 ### 3.8 Tanda bahaya/rujukan
@@ -294,7 +294,7 @@ persetujuan klinis belum tersedia, bukan karena ketidaksesuaian instrumen.
   banyak/lebih lama”, sehingga tidak dapat disebut HMB.
 - Kategori `hb_test_recommended` tidak masuk akal bila Hb sudah tersedia dan
   di bawah cutoff; perlu kategori evaluasi klinis atau definisi ulang.
-- `HEMOSYS_SCREENING_RULES.md` mempertahankan `clinicalCategory: null`,
+- `SIRANI_SCREENING_RULES.md` mempertahankan `clinicalCategory: null`,
   sedangkan `SCREENING_RULES_SPECIFICATION.md` mengusulkan kategori. Kategori
   tetap usulan, bukan keputusan final.
 
@@ -310,7 +310,7 @@ persetujuan klinis belum tersedia, bukan karena ketidaksesuaian instrumen.
 
 ## 8. Addendum Verifikasi Evidence (16 Desember 2026)
 
-Addendum ini memperbarui snapshot Stage 6.2.2 di atas tanpa menghapusnya. Sumber tambahan ditelusuri ke halaman/dokumen asli, bukan hanya cuplikan mesin pencari. Status “terverifikasi” berarti isi/bagian yang disebut dapat diperiksa pada sumber; bukan berarti seluruh dokumen telah dinilai atau disetujui sebagai protokol HEMOSYS.
+Addendum ini memperbarui snapshot Stage 6.2.2 di atas tanpa menghapusnya. Sumber tambahan ditelusuri ke halaman/dokumen asli, bukan hanya cuplikan mesin pencari. Status “terverifikasi” berarti isi/bagian yang disebut dapat diperiksa pada sumber; bukan berarti seluruh dokumen telah dinilai atau disetujui sebagai protokol SIRANI.
 
 ### 8.1 Sumber tambahan dan status verifikasi
 
@@ -323,16 +323,16 @@ Addendum ini memperbarui snapshot Stage 6.2.2 di atas tanpa menghapusnya. Sumber
 | S13 | Global accelerated action for the health of adolescents (AA-HA!): guidance to support country implementation, 2nd edition — bagian layanan kesehatan remaja | WHO | 2023 (edisi kedua) | Panduan teknis resmi WHO | https://www.who.int/initiatives/global-accelerated-action-for-the-health-of-adolescent/aa-ha%21-guidance-2d-edition/chapter-5/section-5-3 | Chapter 5, Section 5.3 (protect privacy/confidentiality; age-appropriate consent and assent) | Mendukung pendekatan layanan ramah remaja, privasi/kerahasiaan dan proses consent/assent sesuai usia. Ini panduan praktik, bukan pengganti ketentuan persetujuan pemrosesan data menurut UU PDP Indonesia. |
 | S14 | Screening and Management of Bleeding Disorders in Adolescents With Heavy Menstrual Bleeding: ACOG Committee Opinion No. 785 | American College of Obstetricians and Gynecologists | 2019 | Pendapat komite profesi / clinical guidance; abstrak PubMed diperiksa | https://pubmed.ncbi.nlm.nih.gov/31441825/ | Committee Opinion 785, abstrak; DOI 10.1097/AOG.0000000000003411 | Menyatakan evaluasi remaja dengan HMB perlu menilai anemia akibat kehilangan darah, ferritin, gangguan endokrin dan gangguan perdarahan; definisi HMB terkait dampak pada kualitas hidup. Sumber pendukung AS, bukan pedoman Indonesia dan bukan dasar mendiagnosis HMB dari Q15. |
 | S15 | Heavy menstrual bleeding: assessment and management (NG88) | National Institute for Health and Care Excellence (NICE) | 2018; diperbarui 7 Juli 2026 | Pedoman klinis resmi; halaman rekomendasi diperiksa | https://www.nice.org.uk/guidance/ng88 | Overview dan Recommendations; pembaruan terakhir 7 Juli 2026 | HMB dinilai berdasarkan dampak pada kualitas hidup dan memerlukan asesmen; pedoman tidak khusus remaja Indonesia. Q15 tidak cukup untuk menetapkan HMB. |
-| S16 | Keputusan Menteri Kesehatan RI Nomor HK.01.07/MENKES/84/2026 tentang Petunjuk Teknis Cek Kesehatan Gratis | Kementerian Kesehatan RI | 2026 (9 Februari 2026) | Keputusan Menteri dan juknis resmi; PDF JDIH dibuka untuk menilai ruang lingkup | https://jdih.kemkes.go.id/storage/documents/pdfs/2026kepmenkes084.pdf | Diktum KEEMPAT dan Lampiran Bab I: CKG usia sekolah/remaja 7–17; halaman tercetak 5–6 menyebut CKG Sekolah dan layanan ibu hamil/bayi mengikuti pedoman terpisah; tabel anemia pada lampiran dewasa | Ditelaah sebagai sumber terbaru untuk menghindari salah-terap: juknis CKG ini secara eksplisit menyatakan CKG Sekolah mengikuti pedoman terpisah. Tabel anemia dewasa/CKG tidak dipakai sebagai cutoff atau tata laksana remaja HEMOSYS. |
+| S16 | Keputusan Menteri Kesehatan RI Nomor HK.01.07/MENKES/84/2026 tentang Petunjuk Teknis Cek Kesehatan Gratis | Kementerian Kesehatan RI | 2026 (9 Februari 2026) | Keputusan Menteri dan juknis resmi; PDF JDIH dibuka untuk menilai ruang lingkup | https://jdih.kemkes.go.id/storage/documents/pdfs/2026kepmenkes084.pdf | Diktum KEEMPAT dan Lampiran Bab I: CKG usia sekolah/remaja 7–17; halaman tercetak 5–6 menyebut CKG Sekolah dan layanan ibu hamil/bayi mengikuti pedoman terpisah; tabel anemia pada lampiran dewasa | Ditelaah sebagai sumber terbaru untuk menghindari salah-terap: juknis CKG ini secara eksplisit menyatakan CKG Sekolah mengikuti pedoman terpisah. Tabel anemia dewasa/CKG tidak dipakai sebagai cutoff atau tata laksana remaja SIRANI. |
 
 ### 8.2 Koreksi status sumber lama dan batas ruang lingkup terbaru
 
 - **S8 (Permenkes 88/2014):** JDIH Kemenkes menyediakan halaman resmi yang menyatakan Permenkes 88/2014 berstatus **Berlaku**, tanggal penetapan 11 November 2014 dan pengundangan 1 Desember 2014. URL metadata: https://jdih.kemkes.go.id/documents/peraturan-menteri-kesehatan-nomor-88-tahun-2014. Halaman menyediakan “Unduh/Baca”, tetapi isi lengkap dan pasal teknisnya tidak berhasil diekstrak/diperiksa dalam telaah ini. Karena itu, jangan mengklaim komposisi atau dosis hanya berdasarkan metadata tersebut. S9 memberi bukti terpisah mengenai program TTD remaja.
-- **S16 (KMK 84/2026 tentang Juknis CKG):** dokumen terbaru ini menetapkan sasaran CKG umum usia sekolah/remaja 7–17 tahun, tetapi menyatakan pelaksanaan CKG Sekolah mengikuti pedoman terpisah. Tabel anemia yang diperiksa pada bagian CKG umum tidak boleh dipindahkan begitu saja menjadi protokol remaja HEMOSYS. S16 dicatat untuk mencegah penggunaan silang konteks, bukan sebagai sumber cutoff HEMOSYS.
+- **S16 (KMK 84/2026 tentang Juknis CKG):** dokumen terbaru ini menetapkan sasaran CKG umum usia sekolah/remaja 7–17 tahun, tetapi menyatakan pelaksanaan CKG Sekolah mengikuti pedoman terpisah. Tabel anemia yang diperiksa pada bagian CKG umum tidak boleh dipindahkan begitu saja menjadi protokol remaja SIRANI. S16 dicatat untuk mencegah penggunaan silang konteks, bukan sebagai sumber cutoff SIRANI.
 - **S6/S7 (rilis berita Kemenkes 2022):** tetap merupakan rilis berita, bukan pedoman klinis. Jangan gunakan rilis tersebut sebagai sumber tunggal dosis/jadwal.
 - **S9 (KMK 2015/2023):** dokumen resmi dan bagian yang relevan berhasil diperiksa. Namun, status pencabutan/perubahan setelah 2023 belum berhasil diverifikasi dari metadata register JDIH. S10 (Permenkes 2/2025) mengonfirmasi kerangka skrining anemia dan suplementasi remaja, tetapi tidak menggantikan kebutuhan pemeriksaan status terkini S9.
 - **S1 (WHO 2024):** selain Tabel 2–3 cutoff/severity, bagian pengukuran Hb (Normative statement 3, halaman tercetak 20) merekomendasikan darah vena, automated haematology analyser dan quality control tinggi. WHO menyatakan variasi kapiler–vena jelas, besarnya belum dapat dipastikan, dan tidak tersedia faktor konversi universal.
-- **S1 (WHO 2024), Table 4–5:** WHO merekomendasikan penyesuaian elevasi tempat tinggal dan merokok. Table 4 memberi penyesuaian elevasi 0 g/L pada 1–499 m, 4 pada 500–999 m, 8 pada 1000–1499 m, 11 pada 1500–1999 m, 14 pada 2000–2499 m, dan seterusnya. Table 5: 3 g/L untuk perokok dengan jumlah tidak diketahui atau <10 batang/hari, 5 untuk 10–19, 6 untuk >20; penyesuaian dikurangkan dari Hb terukur atau ditambahkan ke cutoff. Kuesioner HEMOSYS tidak mengumpulkan elevasi tempat tinggal/merokok; jangan membuat asumsi atau menambah pertanyaan tanpa persetujuan instrumen dan penilaian privasi.
+- **S1 (WHO 2024), Table 4–5:** WHO merekomendasikan penyesuaian elevasi tempat tinggal dan merokok. Table 4 memberi penyesuaian elevasi 0 g/L pada 1–499 m, 4 pada 500–999 m, 8 pada 1000–1499 m, 11 pada 1500–1999 m, 14 pada 2000–2499 m, dan seterusnya. Table 5: 3 g/L untuk perokok dengan jumlah tidak diketahui atau <10 batang/hari, 5 untuk 10–19, 6 untuk >20; penyesuaian dikurangkan dari Hb terukur atau ditambahkan ke cutoff. Kuesioner SIRANI tidak mengumpulkan elevasi tempat tinggal/merokok; jangan membuat asumsi atau menambah pertanyaan tanpa persetujuan instrumen dan penilaian privasi.
 - **S4 (WHO BMI-for-age):** cutoffs z-score 5–19 tahun adalah overweight >+1 SD, obesity >+2 SD, thinness <−2 SD, severe thinness <−3 SD. Perlu umur dan jenis kelamin; bukan indikator anemia.
 - **S3 (WHO Anaemia fact sheet, 10 Februari 2025):** gejala umum yang disebut meliputi lelah, pusing/light-headed, tangan/kaki dingin, sakit kepala dan sesak saat aktivitas; gejala ini tidak spesifik. Sumber juga membahas penyebab beragam, makanan kaya besi, vitamin C, teh/kopi/kakao/kalsium dan perdarahan menstruasi berat. Q7 sulit konsentrasi tidak disebut sebagai gejala spesifik dalam daftar tersebut.
 - **S5/S15 (NICE NG88):** status pembaruan yang diperiksa adalah 7 Juli 2026. NICE bukan pedoman khusus remaja Indonesia.
@@ -356,17 +356,17 @@ Addendum ini memperbarui snapshot Stage 6.2.2 di atas tanpa menghapusnya. Sumber
 1. Isi lengkap Permenkes 88/2014 pada dokumen yang dapat diekstrak, termasuk rincian pasal/standar produk: **belum diverifikasi**. JDIH mengonfirmasi metadata dan status “Berlaku”, tetapi ekstraksi isi tidak tersedia dalam sesi ini.
 2. Apakah KMK HK.01.07/MENKES/2015/2023 telah diubah/dicabut setelah ditetapkan: **belum diverifikasi secara terpisah**. Bagian dokumen asli dapat dibaca, tetapi metadata riwayat regulasi perlu pemeriksaan JDIH lanjutan.
 3. Pedoman nasional yang menetapkan rentang input universal untuk seluruh merek/metode Hb atau masa berlaku klinis universal hasil Hb: **tidak ditemukan** dalam sumber yang diperiksa.
-4. Protokol nasional yang dapat langsung dijadikan algoritme red flags/kegawatdaruratan berdasarkan kombinasi pertanyaan SIRANI: **tidak diverifikasi**. Juknis rujukan anemia berat bukan algoritme gawat darurat HEMOSYS.
+4. Protokol nasional yang dapat langsung dijadikan algoritme red flags/kegawatdaruratan berdasarkan kombinasi pertanyaan SIRANI: **tidak diverifikasi**. Juknis rujukan anemia berat bukan algoritme gawat darurat SIRANI.
 5. Cutoff LILA yang tervalidasi khusus untuk remaja putri 12–15 tahun dan tujuan skrining anemia: **tidak ditemukan**.
 6. Bukti validasi kuesioner SIRANI 20 pertanyaan sebagai prediktor anemia individual, termasuk ambang frekuensi makanan/gejala: **tidak ditemukan** dalam sumber yang diperiksa.
 
 ### 8.5 Interpretasi akhir evidence
 
-- Bukti WHO 2024 dan Juknis Kemenkes 2023 mendukung angka Hb/severity untuk kelompok yang sesuai, tetapi penggunaan dalam HEMOSYS tetap memerlukan persetujuan klinis.
+- Bukti WHO 2024 dan Juknis Kemenkes 2023 mendukung angka Hb/severity untuk kelompok yang sesuai, tetapi penggunaan dalam SIRANI tetap memerlukan persetujuan klinis.
 - Juknis Kemenkes 2023 mendukung informasi program pencegahan TTD 1 tablet/minggu dengan kandungan 60 mg besi elemental dan 400 mcg asam folat untuk siswi SMP/SMA kelas 7–12. Ini adalah edukasi program, bukan dosis pengobatan anemia dan bukan instruksi terapi individual.
 - Sumber Kemenkes 2023 memuat tata laksana anemia dengan dosis harian yang terpisah menurut tingkat keparahan. Detail dosis terapi tersebut **tidak boleh dipindahkan menjadi rekomendasi aplikasi**.
 - Permenkes 2/2025 menguatkan pendekatan kesehatan reproduksi remaja sesuai usia, skrining anemia, suplementasi, dan kerahasiaan konseling.
-- Tidak ada satu pun sumber yang mengesahkan rule engine, kategori status, skor gejala/makanan, atau protokol triage HEMOSYS. Semua itu tetap memerlukan keputusan klinis dan/atau validasi tersendiri.
+- Tidak ada satu pun sumber yang mengesahkan rule engine, kategori status, skor gejala/makanan, atau protokol triage SIRANI. Semua itu tetap memerlukan keputusan klinis dan/atau validasi tersendiri.
 
 ### 8.6 Status evidence base dan Stage 6.3 (snapshot historis 6.2.5)
 
@@ -374,7 +374,7 @@ Evidence base kini lebih lengkap daripada snapshot Stage 6.2.2, khususnya untuk 
 - status keberlakuan lanjutan S9 belum dikonfirmasi terpisah;
 - isi teknis penuh S8 belum berhasil diperiksa;
 - tidak ada masa berlaku Hb universal/rentang input universal yang terverifikasi;
-- tidak ada protokol emergensi HEMOSYS yang tervalidasi;
+- tidak ada protokol emergensi SIRANI yang tervalidasi;
 - kategori/status dan redaksi final belum disetujui;
 - telaah AI 34 keputusan (22 `ACCEPT_WITH_LIMITS`, 10 `REVISE`, 1 `REJECT`,
   1 `DEFER`) bukan persetujuan klinis; seluruh status klinis
@@ -406,7 +406,7 @@ Baseline evidence yang tetap berlaku:
 - Severity 110–119/80–109/<80 g/L adalah klasifikasi deskriptif, bukan triage.
 - Kehamilan tidak dikumpulkan; `pregnancy_status=not_assessed` wajib.
 - Tidak ada masa berlaku Hb universal, rentang input universal, konversi
-  kapiler-vena, atau protokol red flags HEMOSYS yang terverifikasi.
+  kapiler-vena, atau protokol red flags SIRANI yang terverifikasi.
 - S9/S10 mendukung informasi program pencegahan TTD, tetapi bukan dosis terapi
   individual atau izin resep.
 - S4 mendukung BMI-for-age secara konseptual; baseline Stage 6.3.1 hanya

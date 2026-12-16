@@ -4,7 +4,7 @@ import { Container } from '../components/ui/Container'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 export function NotFoundPage() {
-  useDocumentTitle('Halaman tidak ditemukan — HEMOSYS')
+  useDocumentTitle('Halaman tidak ditemukan — SIRANI')
 
   return (
     <Container className="flex flex-col items-center py-20 text-center sm:py-28">

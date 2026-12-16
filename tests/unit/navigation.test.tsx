@@ -23,14 +23,22 @@ afterEach(() => {
 })
 
 describe('navigasi aplikasi', () => {
-  it('memuat lima tujuan termasuk edukasi', () => {
+  it('memuat enam tujuan termasuk edukasi dan checklist TTD', () => {
     expect(appNavigation.map((item) => item.label)).toEqual([
       'Dashboard',
       'Skrining',
       'Riwayat Skrining',
+      'Checklist TTD',
       'Edukasi',
       'Profil',
     ])
+  })
+
+  it('menandai Checklist TTD pada halaman /ttd', () => {
+    renderAt('/ttd')
+
+    expect(currentPage('Checklist TTD')).toBe('page')
+    expect(currentPage('Edukasi')).toBeNull()
   })
 
   it('menandai Skrining hanya pada halaman kuesioner', () => {

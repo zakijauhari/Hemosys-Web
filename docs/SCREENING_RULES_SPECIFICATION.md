@@ -1,4 +1,4 @@
-# HEMOSYS — Screening Rules Specification
+# SIRANI — Screening Rules Specification
 
 **Versi:** 1.4-draft (Stage 6.3.3 — safety and contract hardening)  
 **Basis:** `kuesioner sirani 1.docx` (20 pertanyaan), `CLINICAL_EVIDENCE_BASE.md`,

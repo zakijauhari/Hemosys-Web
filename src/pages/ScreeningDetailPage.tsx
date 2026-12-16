@@ -129,7 +129,7 @@ function AnswerList({ detail }: { detail: ScreeningDetailResponse }) {
 }
 
 export function ScreeningDetailPage() {
-  useDocumentTitle('Detail Skrining — HEMOSYS')
+  useDocumentTitle('Detail Skrining — SIRANI')
 
   const { id } = useParams<{ id: string }>()
   const { session } = useAuth()
@@ -192,7 +192,7 @@ export function ScreeningDetailPage() {
           <PageHeader
             eyebrow="Skrining SIRANI"
             title="Detail Skrining"
-            description={`Disimpan pada ${formatDate(detail.session.submitted_at)}. HEMOSYS tidak menampilkan interpretasi atau kategori risiko.`}
+            description={`Disimpan pada ${formatDate(detail.session.submitted_at)}. SIRANI tidak menampilkan interpretasi atau kategori risiko.`}
             badge={<Badge tone="neutral">Hanya milikmu</Badge>}
           />
 

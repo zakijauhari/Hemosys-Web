@@ -112,7 +112,7 @@ export function ScreeningResultView({ result }: { result: ScreeningResult }) {
           Skrining ini tidak dapat dinilai
         </h2>
         <p className="mt-2 text-sm leading-relaxed text-amber-950">
-          Usia atau cakupanmu belum masuk program skrining awal ini. HEMOSYS
+          Usia atau cakupanmu belum masuk program skrining awal ini. SIRANI
           tidak menampilkan interpretasi Hb, temuan klinis, atau tindak lanjut
           klinis untuk sesi ini.
         </p>
@@ -228,7 +228,7 @@ export function ScreeningResultStatusNotice({
 }) {
   const message =
     status === 'not_recorded'
-      ? 'Sesi ini tidak memiliki hasil skrining tersimpan. HEMOSYS tidak menghitung ulang atau menafsirkan hasil dari jawaban.'
+      ? 'Sesi ini tidak memiliki hasil skrining tersimpan. SIRANI tidak menghitung ulang atau menafsirkan hasil dari jawaban.'
       : 'Hasil skrining tersimpan tidak dapat ditampilkan saat ini. Silakan coba lagi nanti atau tanyakan kepada tenaga kesehatan.'
 
   return (
@@ -236,7 +236,7 @@ export function ScreeningResultStatusNotice({
       <Badge tone="warning">Hasil tidak tersedia</Badge>
       <p className="mt-3 text-sm leading-relaxed text-amber-950">{message}</p>
       <p className="mt-2 text-xs leading-relaxed text-amber-950">
-        HEMOSYS tidak membuat ulang hasil dari jawaban lama.
+        SIRANI tidak membuat ulang hasil dari jawaban lama.
       </p>
     </Card>
   )

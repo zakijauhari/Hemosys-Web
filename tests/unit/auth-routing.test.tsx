@@ -109,7 +109,7 @@ describe('AuthProvider dan route guard', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+      await screen.findByRole('heading', { name: 'Masuk ke SIRANI' }),
     ).toBeTruthy()
   })
 
@@ -138,7 +138,7 @@ describe('AuthProvider dan route guard', () => {
 
     renderAt('/profile')
     expect(
-      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+      await screen.findByRole('heading', { name: 'Masuk ke SIRANI' }),
     ).toBeTruthy()
 
     fillLogin()
@@ -158,7 +158,7 @@ describe('AuthProvider dan route guard', () => {
 
     renderAt('/screening')
     expect(
-      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+      await screen.findByRole('heading', { name: 'Masuk ke SIRANI' }),
     ).toBeTruthy()
 
     fillLogin()
@@ -189,7 +189,7 @@ describe('AuthProvider dan route guard', () => {
         </MemoryRouter>
       </AuthProvider>,
     )
-    await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Masuk ke SIRANI' })
     expect(
       screen.queryByText('Silakan masuk untuk melanjutkan ke halaman yang kamu tuju.'),
     ).toBeNull()
@@ -204,7 +204,7 @@ describe('AuthProvider dan route guard', () => {
 
   it('validasi login mencegah request dan menampilkan error field', async () => {
     renderAt('/login')
-    await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Masuk ke SIRANI' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
 
@@ -216,7 +216,7 @@ describe('AuthProvider dan route guard', () => {
 
   it('validasi registrasi memfokuskan isian pertama yang salah', async () => {
     renderAt('/register')
-    await screen.findByRole('heading', { name: 'Buat akun HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Buat akun SIRANI' })
 
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
@@ -232,21 +232,21 @@ describe('AuthProvider dan route guard', () => {
     })
 
     renderAt('/login')
-    await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Masuk ke SIRANI' })
     fillLogin()
     fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
 
     expect(
       await screen.findByText('Email atau kata sandi tidak sesuai.'),
     ).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Masuk ke HEMOSYS' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Masuk ke SIRANI' })).toBeTruthy()
   })
 
   it('registrasi tanpa sesi menampilkan instruksi konfirmasi email', async () => {
     service.requestSignUp.mockResolvedValue({ session: null, error: null })
 
     renderAt('/register')
-    await screen.findByRole('heading', { name: 'Buat akun HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Buat akun SIRANI' })
     fillRegistration()
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
@@ -265,7 +265,7 @@ describe('AuthProvider dan route guard', () => {
     service.requestSignUp.mockResolvedValue({ session: demoSession, error: null })
 
     renderAt('/register')
-    await screen.findByRole('heading', { name: 'Buat akun HEMOSYS' })
+    await screen.findByRole('heading', { name: 'Buat akun SIRANI' })
     fillRegistration()
     fireEvent.click(screen.getByRole('button', { name: 'Daftar' }))
 
@@ -307,7 +307,7 @@ describe('AuthProvider dan route guard', () => {
     )
 
     expect(
-      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+      await screen.findByRole('heading', { name: 'Masuk ke SIRANI' }),
     ).toBeTruthy()
   })
 
@@ -322,7 +322,7 @@ describe('AuthProvider dan route guard', () => {
     })
 
     expect(
-      await screen.findByRole('heading', { name: 'Masuk ke HEMOSYS' }),
+      await screen.findByRole('heading', { name: 'Masuk ke SIRANI' }),
     ).toBeTruthy()
   })
 })

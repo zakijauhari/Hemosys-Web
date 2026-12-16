@@ -1,4 +1,4 @@
-# HEMOSYS — Screening Recommendation Catalog
+# SIRANI — Screening Recommendation Catalog
 
 **Versi:** 1.3-draft (Stage 6.3.3 — safety and contract hardening)  
 **Status:** katalog tema rekomendasi non-diagnostik; teks final tetap harus

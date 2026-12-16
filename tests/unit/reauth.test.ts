@@ -92,7 +92,7 @@ describe('assertFreshAuthentication', () => {
 
 describe('requireUser', () => {
   function request(tokenValue?: string): Request {
-    return new Request('https://hemosys.test/api/account/age-band', {
+    return new Request('https://sirani.test/api/account/age-band', {
       headers: tokenValue ? { Authorization: `Bearer ${tokenValue}` } : {},
     })
   }

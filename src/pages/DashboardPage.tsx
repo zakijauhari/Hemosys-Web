@@ -37,7 +37,7 @@ function formatDateTime(value: string | null): string {
 }
 
 export function DashboardPage() {
-  useDocumentTitle('Dashboard — HEMOSYS')
+  useDocumentTitle('Dashboard — SIRANI')
 
   const { user, session } = useAuth()
   const token = session?.access_token
@@ -123,7 +123,7 @@ export function DashboardPage() {
                     )}
                   </p>
                   <p className="mt-1 text-sm leading-relaxed text-muted">
-                    {summary.total} catatan tersimpan di akunmu. HEMOSYS tidak
+                    {summary.total} catatan tersimpan di akunmu. SIRANI tidak
                     menampilkan skor atau interpretasi.
                   </p>
                 </>
@@ -200,21 +200,25 @@ export function DashboardPage() {
           <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
             <CalendarCheckIcon className="h-5 w-5" />
           </span>
-          <h2 className="mt-4 text-lg font-bold text-ink">Catatan TTD</h2>
+          <h2 className="mt-4 text-lg font-bold text-ink">Checklist TTD</h2>
           <p className="mt-2 text-sm leading-relaxed text-muted">
-            Checklist TTD akan mengikuti pedoman resmi dan arahan tenaga
-            kesehatan. Belum tersedia pada pratinjau ini.
+            Atur jadwal, tandai konsumsi, dan lihat riwayat pencatatan TTD
+            sesuai arahan tenaga kesehatan.
           </p>
-          <Badge tone="neutral" className="mt-4">
-            Dalam pengembangan
-          </Badge>
+          <Link
+            to="/ttd"
+            className="mt-4 inline-flex items-center gap-2 rounded-md text-sm font-semibold text-brand-700 hover:text-brand-800"
+          >
+            Buka checklist TTD
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
         </Card>
       </div>
 
       <div className="mt-6 rounded-card border border-amber-200 bg-amber-50 p-5">
         <Badge tone="warning">Batas pratinjau</Badge>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-amber-950/80">
-          HEMOSYS tidak menampilkan skor, kategori risiko, atau interpretasi Hb.
+          SIRANI tidak menampilkan skor, kategori risiko, atau interpretasi Hb.
           Catatan skrining hanya berisi jawaban yang kamu kirim. Hasil
           pemeriksaan tetap memerlukan tenaga kesehatan.
         </p>

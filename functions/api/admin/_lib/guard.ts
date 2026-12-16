@@ -71,6 +71,12 @@ export function errorResponse(error: unknown): Response {
 export function json(body: unknown, status = 200): Response {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'content-type': 'application/json' },
+    headers: {
+      'content-type': 'application/json',
+      // `_headers` hanya mengatur aset statis; response Functions perlu
+      // menetapkan sendiri header keamanan yang relevan untuk JSON.
+      'x-content-type-options': 'nosniff',
+      'referrer-policy': 'no-referrer',
+    },
   })
 }

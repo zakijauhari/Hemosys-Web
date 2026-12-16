@@ -1,4 +1,4 @@
-# HEMOSYS — Clinical Decision Worksheet
+# SIRANI — Clinical Decision Worksheet
 
 **Versi:** 1.5-draft (Stage 6.3.3 — safety and contract hardening)  
 **Tanggal:** 16 Desember 2026  
@@ -76,7 +76,7 @@ ada.
 
 | ID | Permasalahan | Evidence | Alternatif | Risiko | Keputusan tenaga kesehatan | Status |
 |---|---|---|---|---|---|---|
-| A-01 | Apakah HEMOSYS hanya menerima usia 12–15 tahun? | S1: cutoff 12–14 dan 15–65 nonpregnant; target program remaja putri | (a) Batasi 12–15; (b) izinkan usia lain dengan cutoff berbeda; (c) tolak di luar rentang | Cutoff salah bila usia tidak sesuai; responden sah kehilangan akses | Belum ada | NEEDS_CLINICAL_REVIEW |
+| A-01 | Apakah SIRANI hanya menerima usia 12–15 tahun? | S1: cutoff 12–14 dan 15–65 nonpregnant; target program remaja putri | (a) Batasi 12–15; (b) izinkan usia lain dengan cutoff berbeda; (c) tolak di luar rentang | Cutoff salah bila usia tidak sesuai; responden sah kehilangan akses | Belum ada | NEEDS_CLINICAL_REVIEW |
 | A-02 | Bagaimana menangani responden di luar 12–15? | S1: 5–11 tahun <115 g/L; 15–65 nonpregnant <120 g/L | (a) Tolak dengan pesan; (b) tandai `insufficient_data`/di luar cakupan; (c) alihkan ke jalur usia lain | Hasil menyesatkan; diskriminasi akses | Belum ada | NEEDS_CLINICAL_REVIEW |
 | A-03 | Kapan cutoff nonpregnant boleh dipakai? | S1 memisahkan nonpregnant dan kehamilan | (a) Hanya bila status kehamilan jelas; (b) asumsi nonpregnant + disclaimer; (c) tunda hasil Hb | Cutoff <120 terlalu tinggi/rendah untuk kehamilan | Belum ada | NEEDS_CLINICAL_REVIEW |
 | A-04 | Perlu klarifikasi kehamilan atau pembatasan populasi? | Kehamilan tidak ditanyakan; S1 memakai trimester pertama/ketiga <110, kedua <105 g/L | (a) Tambah pertanyaan (harus lewat pemilik instrumen); (b) klarifikasi di luar kuesioner; (c) batasi populasi | Kehamilan tidak terdeteksi; cutoff salah | Belum ada; **jangan tambah pertanyaan tanpa persetujuan** | NEEDS_CLINICAL_REVIEW |
@@ -156,14 +156,14 @@ Catatan:
 
 ## 9. Ringkasan untuk Tenaga Kesehatan
 
-### Apa itu HEMOSYS?
-HEMOSYS adalah alat bantu skrining awal untuk remaja putri. Tujuannya membantu
+### Apa itu SIRANI?
+SIRANI adalah alat bantu skrining awal untuk remaja putri. Tujuannya membantu
 mengenali keluhan dan faktor risiko anemia, lalu mengarahkan responden untuk
 mendapatkan pemeriksaan atau konsultasi yang tepat.
 
 ### Siapa yang dilayani?
 Rencana awal: remaja putri usia 12–15 tahun. Namun batas usia, status kehamilan,
-dan penggunaan cutoff Hb masih perlu diputuskan. Saat ini HEMOSYS belum
+dan penggunaan cutoff Hb masih perlu diputuskan. Saat ini SIRANI belum
 menetapkan batas tersebut sebagai keputusan final.
 
 ### Bagaimana screening direncanakan?
@@ -174,11 +174,11 @@ menetapkan batas tersebut sebagai keputusan final.
 5. Tenaga kesehatan tetap menjadi penentu diagnosis dan tindakan.
 
 ### Batas penting
-- HEMOSYS **bukan alat diagnosis** dan tidak boleh menyatakan “anemia” atau
+- SIRANI **bukan alat diagnosis** dan tidak boleh menyatakan “anemia” atau
   “tidak anemia”.
-- HEMOSYS tidak menggantikan pemeriksaan fisik atau laboratorium.
-- HEMOSYS tidak menetapkan dosis atau jadwal TTD.
-- HEMOSYS tidak boleh menunda pertolongan medis.
+- SIRANI tidak menggantikan pemeriksaan fisik atau laboratorium.
+- SIRANI tidak menetapkan dosis atau jadwal TTD.
+- SIRANI tidak boleh menunda pertolongan medis.
 - Hasil Hb tanpa data kehamilan/usia yang jelas tidak dapat ditafsirkan secara
   pasti.
 
@@ -300,7 +300,7 @@ keputusan prasyarat memiliki dasar evidence dan persetujuan tertulis. Stage 6.3.
 - `docs/CLINICAL_REVIEW_REGISTER.md` — register persetujuan/blocker.
 - `docs/CLINICAL_REVIEW_LOG.md` — format dan riwayat hasil review.
 - `docs/SCREENING_TEST_SCENARIOS.md` — skenario sintetis.
-- `docs/HEMOSYS_SCREENING_RULES.md` — aturan non-kategori.
+- `docs/SIRANI_SCREENING_RULES.md` — aturan non-kategori.
 - `docs/AI_REASONING_SPECIFICATION.md` — batas AI.
 - `kuesioner sirani 1.docx` — sumber pertanyaan.
 - `src/features/screening/questionnaire.ts` — implementasi kuesioner 1.1.
@@ -328,7 +328,7 @@ tenaga kesehatan ada di `CLINICAL_REVIEW_LOG.md`.
 |---|---|---|---|---|---|---|
 | A-01 | `ACCEPT_WITH_LIMITS` | Batas 12–15 adalah cakupan produk, bukan ambang biologis WHO. Pedoman Indonesia menargetkan skrining remaja putri usia 12 dan 15 serta kelas 7/10; itu konteks program, bukan pembatas biologis. | S1; S9; S10 | Jangan ekstrapolasi cutoff ke usia di luar cakupan; cutoff 12–14 dan 15 tahun nonpregnant hanya setelah syarat populasi jelas. | Kebijakan cakupan produk dan tata kelola pengguna di luar usia. | `PENDING_CLINICAL_REVIEW` |
 | A-02 | `REVISE` | Responden di luar cakupan harus diberi status administratif `OUT_OF_SCOPE`/pesan di luar cakupan, bukan `insufficient_data` yang menyiratkan data kurang. | S1; S9; S10 | Jangan menghitung hasil klinis memakai cutoff yang tidak sesuai umur; jangan menafsirkan out-of-scope sebagai kondisi kesehatan. | Perlu pemilik produk menetapkan perilaku UX dan akses. | `PENDING_CLINICAL_REVIEW` |
-| A-03 | `ACCEPT_WITH_LIMITS` | Cutoff WHO untuk perempuan nonpregnant 12–14 dan 15–65 adalah <120 g/L; kehamilan memakai cutoff trimester berbeda. Terapkan cutoff nonpregnant hanya pada kelompok yang kelayakannya memang telah ditetapkan secara sah; jangan mengasumsikan status responden. | S1; S10 | HEMOSYS tidak menanyakan status kehamilan; hasil nonpregnant tidak boleh dipresentasikan sebagai interpretasi universal bagi seluruh pengguna. | Bagaimana menangani kemungkinan kehamilan pada responden minor tanpa pengumpulan data sensitif tambahan. | `PENDING_CLINICAL_REVIEW` |
+| A-03 | `ACCEPT_WITH_LIMITS` | Cutoff WHO untuk perempuan nonpregnant 12–14 dan 15–65 adalah <120 g/L; kehamilan memakai cutoff trimester berbeda. Terapkan cutoff nonpregnant hanya pada kelompok yang kelayakannya memang telah ditetapkan secara sah; jangan mengasumsikan status responden. | S1; S10 | SIRANI tidak menanyakan status kehamilan; hasil nonpregnant tidak boleh dipresentasikan sebagai interpretasi universal bagi seluruh pengguna. | Bagaimana menangani kemungkinan kehamilan pada responden minor tanpa pengumpulan data sensitif tambahan. | `PENDING_CLINICAL_REVIEW` |
 | A-04 | `REVISE` | Jangan menambah pertanyaan kehamilan ke SIRANI tanpa persetujuan pemilik instrumen. Pilihan kebijakan populasi, privasi, jalur konsultasi dan pembatasan interpretasi harus diputuskan sebelum penggunaan cutoff nonpregnant. | S1; S10; S13 | Tidak boleh menyimpulkan nonpregnant dari usia, status menstruasi, atau asumsi. Akses layanan dan privasi remaja perlu dijaga. | Keputusan pemilik instrumen, petugas perlindungan anak, dan tenaga kesehatan. | `PENDING_CLINICAL_REVIEW` |
 | B-01 | `ACCEPT_WITH_LIMITS` | Konversi satuan matematis benar: g/dL × 10 = g/L; 12,0 g/dL setara 120 g/L. Validasi harus memastikan satuan sumber eksplisit dan konversi dilakukan tepat satu kali. | S1; S9 | Ini hanya konversi unit, bukan validasi hasil atau diagnosis. | Format sumber data, presisi desimal, dan pembulatan. | `PENDING_CLINICAL_REVIEW` |
 | B-02 | `ACCEPT_WITH_LIMITS` | WHO 2024 menetapkan <120 g/L untuk perempuan nonpregnant usia 12–14 dan perempuan 15–65; ambang kehamilan berbeda (<110 trimester 1/3; <105 trimester 2). | S1; S9 | Cutoff dipakai hanya pada populasi yang sesuai; koreksi elevasi tempat tinggal dan merokok dapat relevan sesuai pedoman WHO. Jangan menganggap hasil kapiler setara vena. | Data tempat tinggal/elevasi, pajanan rokok, status kehamilan, sumber sampel dan alat. | `PENDING_CLINICAL_REVIEW` |
@@ -340,11 +340,11 @@ tenaga kesehatan ada di `CLINICAL_REVIEW_LOG.md`.
 | C-01 | `ACCEPT_WITH_LIMITS` | `insufficient_data` dipakai sebagai penanda kualitas/kelengkapan/kontradiksi data yang menghalangi interpretasi tertentu, bukan kategori kesehatan atau sinonim Hb normal/abnormal. | S1; S9 | Pisahkan status kualitas data dari temuan klinis; jangan menahan seluruh keluaran jika hanya satu field opsional yang kosong. | Definisi field wajib dan penanganan konflik jawaban oleh pemilik instrumen. | `PENDING_CLINICAL_REVIEW` |
 | C-02 | `REVISE` | Hindari label “bebas anemia”, “normal”, atau “tidak berisiko”. Gunakan kalimat terbatas seperti “tidak ada pemicu spesifik yang teridentifikasi dari jawaban yang tersedia”. | S1; S3; S9 | Kuesioner tidak menyingkirkan anemia/defisiensi besi; Hb tidak tersedia berarti status Hb tidak dapat dinilai. | Bahasa akhir yang diuji pemahaman responden dan disetujui klinisi. | `PENDING_CLINICAL_REVIEW` |
 | C-03 | `REVISE` | Gejala/faktor nutrisi/menstruasi hanya konteks keluhan dan alasan percakapan atau konsultasi; tidak tervalidasi sebagai prediktor anemia individual dan tidak boleh dijumlahkan menjadi skor arbitrer. | S3; S9; S10; S14 | Tidak menetapkan jumlah pemicu, bobot, atau ambang tanpa validasi instrumen pada populasi target. | Perlu validasi instrumen dan penilaian tenaga kesehatan. | `PENDING_CLINICAL_REVIEW` |
-| C-04 | `REJECT` | Menolak anjuran tes Hb universal/otomatis semata-mata karena tidak ada Hb dalam 12 bulan terakhir. Kemenkes memiliki jalur skrining program untuk kelompok tertentu, tetapi itu bukan bukti masa berlaku 12 bulan atau kewajiban tes ulang semua responden HEMOSYS. | S9; S10 | Aplikasi dapat menyampaikan informasi akses pemeriksaan program tanpa membuat rekomendasi klinis personal otomatis. | Program daerah, riwayat skrining dan kriteria klinis individual. | `PENDING_CLINICAL_REVIEW` |
+| C-04 | `REJECT` | Menolak anjuran tes Hb universal/otomatis semata-mata karena tidak ada Hb dalam 12 bulan terakhir. Kemenkes memiliki jalur skrining program untuk kelompok tertentu, tetapi itu bukan bukti masa berlaku 12 bulan atau kewajiban tes ulang semua responden SIRANI. | S9; S10 | Aplikasi dapat menyampaikan informasi akses pemeriksaan program tanpa membuat rekomendasi klinis personal otomatis. | Program daerah, riwayat skrining dan kriteria klinis individual. | `PENDING_CLINICAL_REVIEW` |
 | C-05 | `ACCEPT_WITH_LIMITS` | Jika Hb sudah di bawah cutoff, jangan keluarkan `hb_test_recommended` sebagai tindakan utama. Pisahkan temuan Hb rendah dari tindakan tindak lanjut klinis; pemeriksaan konfirmasi dapat diputuskan tenaga kesehatan. | S1; S9; S12 | Jangan menunda evaluasi dengan menyuruh tes ulang otomatis; alat kapiler/vena bisa berbeda dan konfirmasi harus sesuai klinisi. | Nama status dan alur tindak lanjut harus disetujui klinisi. | `PENDING_CLINICAL_REVIEW` |
 | C-06 | `ACCEPT_WITH_LIMITS` | Hb <80 g/L adalah kategori anemia berat menurut WHO untuk kelompok nonpregnant yang sesuai; Kemenkes 2023 juga memetakan Hb <8 g/dL ke rujukan lanjutan. | S1; S9 | Tidak identik dengan kegawatdaruratan pada semua keadaan; jangan menetapkan triage otomatis hanya dari angka tanpa protokol klinis. | Instruksi urgensi, akses rujukan dan red flags yang disahkan. | `PENDING_CLINICAL_REVIEW` |
-| C-07 | `ACCEPT_WITH_LIMITS` | Jangan memaksakan satu urutan prioritas yang menghapus informasi. Pisahkan dimensi kualitas data, temuan Hb, keluhan/konteks, dan tindakan tindak lanjut; jika ada konflik, pertahankan semua penanda relevan. | S1; S9 | Tidak ada urutan status klinis universal yang divalidasi untuk kombinasi kategori rancangan HEMOSYS. | Model keluaran dan resolusi konflik harus disetujui tenaga kesehatan/pemilik produk. | `PENDING_CLINICAL_REVIEW` |
-| D-01 | `REVISE` | Waktu/indikasi pemeriksaan Hb harus mengikuti program resmi dan kondisi responden; Juknis Kemenkes 2023 menyebut sasaran program tertentu (remaja putri usia 12 dan 15 yang belum diskrining, serta kelas 7/10 melalui UKS/M), bukan tes universal berbasis masa berlaku hasil 12 bulan. | S9; S10 | Jangan menggeneralisasi sasaran program menjadi mandat tes bagi semua pengguna HEMOSYS. | Kesesuaian dengan program lokal dan keputusan klinisi. | `PENDING_CLINICAL_REVIEW` |
+| C-07 | `ACCEPT_WITH_LIMITS` | Jangan memaksakan satu urutan prioritas yang menghapus informasi. Pisahkan dimensi kualitas data, temuan Hb, keluhan/konteks, dan tindakan tindak lanjut; jika ada konflik, pertahankan semua penanda relevan. | S1; S9 | Tidak ada urutan status klinis universal yang divalidasi untuk kombinasi kategori rancangan SIRANI. | Model keluaran dan resolusi konflik harus disetujui tenaga kesehatan/pemilik produk. | `PENDING_CLINICAL_REVIEW` |
+| D-01 | `REVISE` | Waktu/indikasi pemeriksaan Hb harus mengikuti program resmi dan kondisi responden; Juknis Kemenkes 2023 menyebut sasaran program tertentu (remaja putri usia 12 dan 15 yang belum diskrining, serta kelas 7/10 melalui UKS/M), bukan tes universal berbasis masa berlaku hasil 12 bulan. | S9; S10 | Jangan menggeneralisasi sasaran program menjadi mandat tes bagi semua pengguna SIRANI. | Kesesuaian dengan program lokal dan keputusan klinisi. | `PENDING_CLINICAL_REVIEW` |
 | D-02 | `ACCEPT_WITH_LIMITS` | Konsultasi dapat disarankan bila keluhan mengganggu/berulang, ada laporan perdarahan menstruasi yang mengkhawatirkan, atau Hb di bawah cutoff; gunakan bahasa non-diagnostik dan jalur layanan yang tersedia. | S3; S9; S10; S14; S15 | Tidak menyimpulkan penyebab anemia atau memberi pengobatan; tingkat urgensi ditentukan protokol klinis. | Naskah pesan dan ambang eskalasi memerlukan persetujuan klinisi. | `PENDING_CLINICAL_REVIEW` |
 | D-03 | `ACCEPT_WITH_LIMITS` | Hb <80 g/L (<8,0 g/dL) adalah anemia berat menurut WHO 2024 pada populasi yang sesuai; Juknis Kemenkes 2023 mengarahkan kasus berat ke rujukan tingkat lanjut. | S1; S9 | Severity bukan diagnosis penyebab dan bukan satu-satunya dasar menentukan emergensi; hasil perlu konteks/metode. | Pesan dan waktu tindak lanjut yang aman harus disetujui klinisi. | `PENDING_CLINICAL_REVIEW` |
 | D-04 | `REVISE` | Pisahkan “perlu evaluasi klinis segera” dari “kondisi gawat darurat”. WHO severity table dan Juknis rujukan tidak menggantikan protokol kegawatdaruratan; jangan menambah red flags tanpa protokol sumber yang disahkan. | S1; S3; S9; S10 | Kuesioner tidak memuat red flags yang tervalidasi; jangan membuat algoritme triage dari gejala nonspesifik. | Protokol lokal/klinis, kontak layanan darurat, red flags dan penanggung jawab. | `PENDING_CLINICAL_REVIEW` |

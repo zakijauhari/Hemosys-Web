@@ -1,4 +1,4 @@
-# HEMOSYS AI Live Synthetic Evaluation
+# SIRANI AI Live Synthetic Evaluation
 
 Tanggal: 2026-12-16
 Skenario: 22

@@ -6,6 +6,7 @@ import { Logo } from '../ui/Logo'
 const publicFooterLinks = [
   { to: '/', label: 'Beranda' },
   { to: '/education', label: 'Edukasi' },
+  { to: '/privacy', label: 'Kebijakan Privasi' },
   { to: '/login', label: 'Masuk' },
   { to: '/register', label: 'Daftar' },
 ]
@@ -15,6 +16,8 @@ const appFooterLinks = [
   { to: '/dashboard', label: 'Dashboard' },
   { to: '/education', label: 'Edukasi' },
   { to: '/profile', label: 'Profil' },
+  { to: '/privacy', label: 'Kebijakan Privasi' },
+  { to: '/consent', label: 'Persetujuan' },
 ]
 
 export function SiteFooter() {
@@ -29,7 +32,7 @@ export function SiteFooter() {
           <Logo inverse />
           <p className="mt-4 max-w-md text-sm leading-relaxed">
             Media edukasi dan skrining awal faktor risiko anemia untuk remaja
-            putri. Hasil HEMOSYS bukan diagnosis medis dan tidak menggantikan
+            putri. Hasil SIRANI bukan diagnosis medis dan tidak menggantikan
             pemeriksaan Hb atau konsultasi tenaga kesehatan.
           </p>
         </div>
@@ -47,8 +50,16 @@ export function SiteFooter() {
       </Container>
       <div className="border-t border-white/10">
         <Container className="flex flex-col gap-2 py-4 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between">
-          <p>© {new Date().getFullYear()} HEMOSYS. Bukan alat diagnosis medis.</p>
-          <p>Kebijakan privasi dan kontak pengelola tersedia sebelum peluncuran.</p>
+          <p>© {new Date().getFullYear()} SIRANI. Bukan alat diagnosis medis.</p>
+          <p>
+            <Link
+              to="/privacy"
+              className="underline transition-colors hover:text-white"
+            >
+              Kebijakan Privasi
+            </Link>{' '}
+            (draft). Kontak pengelola ditetapkan sebelum peluncuran.
+          </p>
         </Container>
       </div>
     </footer>

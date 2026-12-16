@@ -1,14 +1,14 @@
-# AGENTS.md — Instruksi Coding Agent HEMOSYS
+# AGENTS.md — Instruksi Coding Agent SIRANI
 
 ## 1. Misi
 
-Bangun HEMOSYS sesuai dokumen proyek. HEMOSYS adalah platform edukasi dan skrining awal faktor risiko anemia untuk remaja putri, bukan aplikasi diagnosis.
+Bangun SIRANI sesuai dokumen proyek. SIRANI adalah platform edukasi dan skrining awal faktor risiko anemia untuk remaja putri, bukan aplikasi diagnosis.
 
 Sebelum mengubah kode, baca:
 1. `PRD.md`
 2. `SYSTEM_DESIGN.md`
 3. `DATABASE_SCHEMA.md`
-4. `HEMOSYS_SCREENING_RULES.md`
+4. `SIRANI_SCREENING_RULES.md`
 5. `AI_INTEGRATION.md`
 6. `SECURITY.md`
 7. `TESTING.md`

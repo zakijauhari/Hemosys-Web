@@ -1,10 +1,10 @@
-# HEMOSYS — Security, Privacy & Child Data Protection
+# SIRANI — Security, Privacy & Child Data Protection
 
 **Versi:** 1.0-draft
 
 ## 1. Data Protection by Design
 
-HEMOSYS memproses data terkait kesehatan dan ditujukan antara lain kepada remaja usia 12–15 tahun. Perlakukan seluruh data skrining sebagai data sensitif. Terapkan minimisasi data, pembatasan tujuan, transparansi, kontrol akses, dan retensi terbatas.
+SIRANI memproses data terkait kesehatan dan ditujukan antara lain kepada remaja usia 12–15 tahun. Perlakukan seluruh data skrining sebagai data sensitif. Terapkan minimisasi data, pembatasan tujuan, transparansi, kontrol akses, dan retensi terbatas.
 
 Dokumen ini bukan pendapat hukum. Sebelum peluncuran, pengelola harus meminta peninjauan institusi/penasihat hukum terkait UU Perlindungan Data Pribadi, ketentuan pemrosesan data anak, persetujuan orang tua/wali, dan kewajiban lain yang berlaku di Indonesia.
 
@@ -17,7 +17,14 @@ Dokumen ini bukan pendapat hukum. Sebelum peluncuran, pengelola harus meminta pe
 - Simpan versi notice, waktu, status, dan bukti proses persetujuan minimum yang diperlukan.
 - Jangan memaksa pengguna memberikan data yang tidak dibutuhkan.
 
-Implementasi saat ini: tabel `consent_notices` + `consent_records` (actor_type, consent_method, evidence_ref, age_band). Penulisan consent hanya lewat server; client tidak dapat membuat klaim consent atau klaim consent wali. Versi notice divalidasi dengan foreign key. **Verifikasi wali dan pemenuhan syarat consent untuk usia 12–15 tahun belum final** — menunggu tinjauan hukum/institusi (lihat `docs/PENDING_DECISIONS.md`). Persetujuan mandiri tidak dengan sendirinya memenuhi kewajiban consent pengguna di bawah umur.
+Implementasi saat ini: tabel `consent_notices` + `consent_records` (actor_type, consent_method, evidence_ref, age_band, `purpose`). Penulisan consent hanya lewat server; client tidak dapat membuat klaim consent atau klaim consent wali. Versi notice divalidasi dengan foreign key dan endpoint menolak versi yang tidak aktif.
+
+- Endpoint `GET/POST /api/account/consent` mencatat persetujuan `service` dan `health_data`; `actor_type`, `status`, `user_id`, `consent_method`, dan `age_band_at_consent` selalu ditentukan server. Field tak dikenal ditolak.
+- Notis privasi draft (`sirani-privacy-2026-12-draft`, `/privacy`) dan halaman persetujuan (`/consent`) tersedia. Teks masih draft dan belum ditinjau hukum.
+- `POST /api/screenings` gagal-closed: tanpa baris consent `granted` untuk versi notis aktif, request ditolak `403` sebelum body diproses. Keputusan dibaca dari database, bukan dari body.
+- Purpose `ai_explanation` ada di skema tetapi belum diaktifkan.
+
+**Verifikasi wali dan pemenuhan syarat consent untuk usia 12–15 tahun belum final** — menunggu tinjauan hukum/institusi (lihat `docs/PENDING_DECISIONS.md`). Persetujuan mandiri tidak dengan sendirinya memenuhi kewajiban consent pengguna di bawah umur. Detail ada di `docs/PRIVACY_DATA_GOVERNANCE.md`.
 
 ## 3. Autentikasi dan Otorisasi
 
@@ -170,3 +177,80 @@ Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/j
 - Free route TokenHarbor tidak boleh dipakai untuk data kesehatan nyata.
 - Uji yang tersedia memakai mock provider dan synthetic fixture; belum ada
   persetujuan untuk data kesehatan nyata.
+
+## 12. Rate Limiting dan Security Headers (Stage 7.3)
+
+### Rate limiting
+
+Implementasi: `functions/api/_lib/rate-limit.ts` memakai **Cloudflare Rate
+Limiting binding** (`env.RATE_LIMIT_*`), bukan `Map` in-memory. Kategori dan
+cakupan key:
+
+| Kategori | Binding | Key | Endpoint |
+|---|---|---|---|
+| `auth` | `RATE_LIMIT_AUTH` | IP (`CF-Connecting-IP`) | account: consent GET/POST, age-band, deletion GET |
+| `screening_submit` | `RATE_LIMIT_SCREENING` | `user_id` | `POST /api/screenings` |
+| `consent` | `RATE_LIMIT_CONSENT` | `user_id` | `POST /api/account/consent` |
+| `ttd_write` | `RATE_LIMIT_TTD` | `user_id` | `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs` |
+| `ai_explanation` | `RATE_LIMIT_AI` | `user_id` | `POST /api/screenings/:id/explanation` |
+| `deletion` | `RATE_LIMIT_DELETION` | `user_id` | `POST/DELETE /api/account/deletion-request` |
+
+`RATE_LIMIT` (umum) dipakai sebagai fallback bila binding kategori tidak ada.
+Angka `limit`/`period` di kode hanya dokumentasi; batas sebenarnya diatur pada
+konfigurasi binding Cloudflare. Contoh `wrangler.jsonc` (verifikasi dukungan
+Rate Limiting binding untuk Pages sebelum deploy):
+
+```jsonc
+{
+  "ratelimits": [
+    { "name": "RATE_LIMIT_AUTH", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RATE_LIMIT_SCREENING", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RATE_LIMIT_CONSENT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RATE_LIMIT_TTD", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } },
+    { "name": "RATE_LIMIT_AI", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RATE_LIMIT_DELETION", "namespace_id": "1006", "simple": { "limit": 5, "period": 300 } }
+  ]
+}
+```
+
+Keputusan dan keterbatasan:
+
+- **Fail open**: bila binding tidak dikonfigurasi (local/dev) atau binding
+  error, request tetap diproses. Rate limiting adalah lapisan tambahan di
+  belakang autentikasi, bukan pengganti otorisasi. Ini mencegah outage bila
+  binding belum ada; tinjau ulang bila ingin fail-closed.
+- Tidak ada logging pada jalur rate limit agar tidak membocorkan key/PII.
+- Login/registrasi ditangani langsung oleh Supabase Auth (bukan Functions),
+  jadi rate limit auth kredensial harus diatur di Supabase/Cloudflare WAF.
+  Kategori `auth` di sini membatasi verifikasi token per IP pada endpoint akun.
+- Jika Rate Limiting binding belum didukung untuk Pages, gunakan Cloudflare
+  WAF Rate Limiting Rules; kode tetap fail open sampai binding tersedia.
+- Tidak ada rate limit khusus endpoint admin; andalkan auth + audit + WAF.
+
+### HTTP security headers
+
+`public/_headers` (disalin ke `dist/_headers` oleh Vite) memasang untuk semua
+aset statis:
+
+- `Content-Security-Policy`: `default-src 'self'`, `script-src 'self'` (tanpa
+  `unsafe-inline`/`unsafe-eval`), `style-src 'self' 'unsafe-inline'`,
+  `img-src 'self' data: blob:`, `connect-src 'self' https://*.supabase.co
+  wss://*.supabase.co`, `object-src 'none'`, `base-uri 'self'`,
+  `frame-ancestors 'none'`, `form-action 'self'`, `upgrade-insecure-requests`.
+- `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
+  `X-Frame-Options: DENY`, `Referrer-Policy`,
+  `Permissions-Policy`, `X-XSS-Protection: 0`, `Cross-Origin-Opener-Policy`.
+- Cache-Control untuk `/assets/*` dan `/infographics/*`.
+
+Alasan kompatibilitas:
+
+- `style-src 'unsafe-inline'` diperlukan karena React memakai atribut `style`
+  dinamis (mis. lebar progress). Script tetap tanpa `unsafe-inline`/`eval`
+  karena hasil build Vite hanya memuat skrip eksternal.
+- `connect-src` memakai wildcard `*.supabase.co`; bila memakai custom domain
+  Supabase, tambahkan origin tersebut.
+- `_headers` hanya berlaku untuk aset statis. Respons API menetapkan
+  `X-Content-Type-Options: nosniff` dan `Referrer-Policy: no-referrer` lewat
+  helper `json()` di `functions/api/admin/_lib/guard.ts`.
+- `_headers` diuji lewat `tests/unit/security-headers.test.ts` dan runtime
+  (`scripts/runtime-check.mjs`) pada respons halaman dan API.

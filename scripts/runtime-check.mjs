@@ -177,7 +177,33 @@ try {
   await test('routing statis: GET / menyajikan frontend', async () => {
     const response = await fetch(`${base}/`)
     assert.equal(response.status, 200)
-    assert.match(await response.text(), /HEMOSYS/)
+    assert.match(await response.text(), /SIRANI/)
+  })
+
+  await test('security headers diterapkan pada halaman statis', async () => {
+    const response = await fetch(`${base}/`)
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(response.headers.get('x-frame-options'), 'DENY')
+    assert.equal(
+      response.headers.get('referrer-policy'),
+      'strict-origin-when-cross-origin',
+    )
+    assert.ok(response.headers.get('strict-transport-security'))
+    assert.match(
+      response.headers.get('content-security-policy') ?? '',
+      /default-src 'self'/,
+    )
+  })
+
+  await test('security headers diterapkan pada respons API', async () => {
+    const response = await call('/api/account/age-band')
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer')
+  })
+
+  await test('rate limit tanpa binding => fail open, request tetap diproses', async () => {
+    const response = await call('/api/account/age-band', { token: tokens.bFresh })
+    assert.equal(response.status, 200)
   })
 
   await test('account age-band tanpa token => 401', async () => {
@@ -210,6 +236,47 @@ try {
     assert.equal(saved.data.age_band, '12_15')
     const read = await call('/api/account/age-band', { token: tokens.aFresh })
     assert.equal(read.data.age_band, '12_15')
+  })
+
+  await test('consent GET awal => 200 belum disetujui', async () => {
+    const response = await call('/api/account/consent', {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.can_use_health_data, false)
+    assert.equal(response.data.notice.version, 'sirani-privacy-2026-12-draft')
+  })
+
+  await test('consent POST versi notis salah => 409', async () => {
+    const response = await call('/api/account/consent', {
+      method: 'POST',
+      token: tokens.aFresh,
+      body: {
+        notice_version: 'versi-lama',
+        service: true,
+        health_data: true,
+      },
+    })
+    assert.equal(response.status, 409)
+  })
+
+  await test('consent POST valid => 200 dan data kesehatan diizinkan', async () => {
+    const response = await call('/api/account/consent', {
+      method: 'POST',
+      token: tokens.aFresh,
+      body: {
+        notice_version: 'sirani-privacy-2026-12-draft',
+        service: true,
+        health_data: true,
+      },
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.can_use_health_data, true)
+    const purposes = mock.state.consentRecords
+      .filter((record) => record.user_id === USER_A)
+      .map((record) => record.purpose)
+      .sort()
+    assert.deepEqual(purposes, ['health_data', 'service'])
   })
 
   await test('account deletion GET milik sendiri => 200 kosong', async () => {
@@ -339,6 +406,15 @@ try {
       validAnswers(),
     )
     assert.equal(response.status, 401)
+  })
+
+  await test('screening POST tanpa consent => 403', async () => {
+    const response = await postScreening(
+      tokens.bFresh,
+      crypto.randomUUID(),
+      validAnswers(),
+    )
+    assert.equal(response.status, 403)
   })
 
   await test('screening POST valid => 201 dan jawaban tersimpan', async () => {

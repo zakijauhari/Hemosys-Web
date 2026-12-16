@@ -1,4 +1,4 @@
-# HEMOSYS — Screening Rules Specification
+# SIRANI — Screening Rules Specification
 
 **Versi:** 1.3-draft (Stage 6.3.3 — safety and contract hardening) — belum
 disetujui secara klinis  
@@ -143,7 +143,7 @@ Aturan di bawah hanya mengidentifikasi jawaban yang perlu ditampilkan sebagai te
 - Tidak ada batas atas Hb klinis universal. Nilai tiga digit g/dL (≥100, termasuk `120 g/dL`) dianggap kemungkinan input g/L dan dikarantina; nilai mentah tidak diubah.
 - Jangan menampilkan “normal” ketika hasil tidak tersedia/tidak valid/tidak terkonfirmasi.
 - Ambang interpretasi Hb mengikuti pedoman resmi yang tercatat di `CLINICAL_EVIDENCE_BASE.md`; jangan menambah cutoff dari asumsi usia/kehamilan.
-- Nilai Hb yang rendah terhadap referensi yang telah disetujui harus dijelaskan sebagai hasil di bawah ambang rujukan dan diarahkan untuk evaluasi tenaga kesehatan, bukan diagnosis oleh HEMOSYS.
+- Nilai Hb yang rendah terhadap referensi yang telah disetujui harus dijelaskan sebagai hasil di bawah ambang rujukan dan diarahkan untuk evaluasi tenaga kesehatan, bukan diagnosis oleh SIRANI.
 - Cutoff WHO 2024 `<120 g/L` hanya untuk perempuan nonpregnant usia 12–14/15;
   kehamilan selalu `not_assessed` dan tidak boleh diasumsikan.
 - Hb `not_available`, `invalid`, atau `unverified` tidak pernah ditampilkan

@@ -1,4 +1,5 @@
 import type { PagesFunction } from '@cloudflare/workers-types'
+import { clientIp, enforceRateLimit } from '../_lib/rate-limit'
 import { AUDIT_ACTIONS, writeAudit } from '../admin/_lib/audit'
 import { HttpError } from '../admin/_lib/authorize'
 import { errorResponse, json } from '../admin/_lib/guard'
@@ -16,6 +17,7 @@ const REQUEST_COLUMNS =
 // GET /api/account/deletion-request — status permintaan milik sendiri.
 export const onRequestGet: PagesFunction<Env> = async (context) => {
   try {
+    await enforceRateLimit(context.env, 'auth', clientIp(context.request))
     const { client, userId } = await requireUser(context.request, context.env)
     const { data, error } = await client
       .from('account_deletion_requests')
@@ -34,8 +36,10 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 // Butuh reautentikasi segar (auth_time/amr) + frasa konfirmasi.
 export const onRequestPost: PagesFunction<Env> = async (context) => {
   try {
+    await enforceRateLimit(context.env, 'auth', clientIp(context.request))
     const token = bearerToken(context.request)
     const { client, userId } = await requireUser(context.request, context.env)
+    await enforceRateLimit(context.env, 'deletion', userId)
     assertFreshAuthentication(token)
 
     const body = await readJsonObject(context.request)
@@ -73,7 +77,9 @@ export const onRequestPost: PagesFunction<Env> = async (context) => {
 // DELETE /api/account/deletion-request — batalkan permintaan yang masih pending.
 export const onRequestDelete: PagesFunction<Env> = async (context) => {
   try {
+    await enforceRateLimit(context.env, 'auth', clientIp(context.request))
     const { client, userId } = await requireUser(context.request, context.env)
+    await enforceRateLimit(context.env, 'deletion', userId)
 
     const pending = await client
       .from('account_deletion_requests')

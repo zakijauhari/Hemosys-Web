@@ -242,7 +242,7 @@ function collectNextSteps(result: InScopeScreeningResult): string[] {
 function outOfScopeExplanation(): DeterministicExplanation {
   return {
     summary:
-      'Sesi ini berada di luar cakupan program skrining awal. HEMOSYS tidak menampilkan interpretasi Hb, temuan klinis, atau tindak lanjut klinis. Ini pesan administratif, bukan diagnosis.',
+      'Sesi ini berada di luar cakupan program skrining awal. SIRANI tidak menampilkan interpretasi Hb, temuan klinis, atau tindak lanjut klinis. Ini pesan administratif, bukan diagnosis.',
     findings_explained: [],
     education_links: [],
     next_steps: ['REC-GEN-003'],

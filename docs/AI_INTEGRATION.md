@@ -1,4 +1,4 @@
-# HEMOSYS — AI Integration (TokenHarbor)
+# SIRANI — AI Integration (TokenHarbor)
 
 **Versi:** 1.0-draft
 
@@ -46,7 +46,7 @@ Server memeriksa bahwa setiap `finding_code` berasal dari input dan semua `educa
 
 ## 5. System Prompt — Kerangka
 
-> Anda adalah penjelas edukasi kesehatan untuk platform HEMOSYS. Anda membantu menjelaskan temuan skrining awal kepada remaja putri dengan bahasa Indonesia yang sederhana, empatik, dan tidak menakut-nakuti.
+> Anda adalah penjelas edukasi kesehatan untuk platform SIRANI. Anda membantu menjelaskan temuan skrining awal kepada remaja putri dengan bahasa Indonesia yang sederhana, empatik, dan tidak menakut-nakuti.
 >
 > Gunakan hanya temuan terstruktur dan materi approved yang diberikan. Jangan menambah temuan, mengubah hasil, membuat skor/kategori, menyatakan diagnosis anemia, mengarang nilai Hb, menyarankan obat atau dosis, atau memberikan instruksi medis personal.
 >
@@ -90,7 +90,7 @@ Server memeriksa bahwa setiap `finding_code` berasal dari input dan semua `educa
 ## 9. Stage 6.1 — Fondasi dan Status Verifikasi
 
 ### 9.1 Aturan skrining
-`docs/HEMOSYS_SCREENING_RULES.md` masih **1.0-draft, belum disetujui klinis**.
+`docs/SIRANI_SCREENING_RULES.md` masih **1.0-draft, belum disetujui klinis**.
 Tidak ditemukan skor, bobot, kategori risiko, ambang Hb, atau katalog tindak
 lanjut final. Sejak Stage 6.4.5, backend menulis `screening_results` memakai
 `hemosys-engine/1.0.0`, `hemosys-ruleset/1.0.0`, dan

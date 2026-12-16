@@ -1,14 +1,14 @@
-# HEMOSYS — Product Requirements Document
+# SIRANI — Product Requirements Document
 
-**Nama:** HEMOSYS (Hemoglobin Monitoring & Screening System)  
+**Nama:** SIRANI — Skrining Risiko Anemia  
 **Versi dokumen:** 1.0-draft  
 **Status:** Blueprint implementasi; aturan klinis dan materi kesehatan wajib ditinjau tenaga medis sebelum peluncuran publik.
 
 ## 1. Ringkasan Produk
 
-HEMOSYS adalah platform web edukasi dan skrining awal risiko anemia untuk remaja putri, dengan sasaran utama usia 12–15 tahun. Platform menyediakan kuesioner SIRANI 20 pertanyaan, hasil berbasis aturan yang transparan, penjelasan edukatif berbantuan LLM, materi edukasi, pencatatan konsumsi Tablet Tambah Darah (TTD), serta dashboard administrator.
+SIRANI adalah platform web edukasi dan skrining awal risiko anemia untuk remaja putri, dengan sasaran utama usia 12–15 tahun. Platform menyediakan kuesioner SIRANI 20 pertanyaan, hasil berbasis aturan yang transparan, penjelasan edukatif berbantuan LLM, materi edukasi, pencatatan konsumsi Tablet Tambah Darah (TTD), serta dashboard administrator.
 
-HEMOSYS **bukan alat diagnosis**, tidak menggantikan pemeriksaan Hb atau konsultasi tenaga kesehatan, dan tidak boleh menyatakan pengguna menderita anemia hanya dari jawaban kuesioner.
+SIRANI **bukan alat diagnosis**, tidak menggantikan pemeriksaan Hb atau konsultasi tenaga kesehatan, dan tidak boleh menyatakan pengguna menderita anemia hanya dari jawaban kuesioner.
 
 ## 2. Tujuan
 
@@ -42,7 +42,7 @@ HEMOSYS **bukan alat diagnosis**, tidak menggantikan pemeriksaan Hb atau konsult
 ## 5. Ruang Lingkup Fitur
 
 ### 5.1 Landing page publik
-- Pengenalan HEMOSYS dan batasan skrining.
+- Pengenalan SIRANI dan batasan skrining.
 - Informasi anemia dan edukasi gizi.
 - Pratinjau fitur skrining, edukasi, dan TTD.
 - CTA daftar/masuk.

@@ -24,8 +24,8 @@ export function getSafeReturnPath(state: unknown): string | null {
   if (typeof from !== 'string') return null
 
   try {
-    const url = new URL(from, 'https://hemosys.invalid')
-    if (url.origin !== 'https://hemosys.invalid') return null
+    const url = new URL(from, 'https://sirani.invalid')
+    if (url.origin !== 'https://sirani.invalid') return null
     if (url.username || url.password) return null
     if (
       !ALLOWED_EXACT_PATHS.has(url.pathname) &&

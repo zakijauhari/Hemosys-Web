@@ -1,4 +1,4 @@
-# HEMOSYS — Screening Test Scenarios
+# SIRANI — Screening Test Scenarios
 
 **Versi:** 1.3-draft (Stage 6.3.3 — safety and contract hardening)  
 **Catatan:** 32 skenario sintetis. Bukan data pasien dan bukan validasi klinis.

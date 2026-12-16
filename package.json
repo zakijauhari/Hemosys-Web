@@ -1,5 +1,5 @@
 {
-  "name": "hemosys",
+  "name": "sirani",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -14,7 +14,7 @@
     "test": "vitest run",
     "runtime:mock": "node scripts/mock-supabase.mjs",
     "test:runtime": "node scripts/runtime-check.mjs",
-    "check:db": "node scripts/check-rls.mjs"
+    "check:db": "node scripts/check-rls.mjs && node scripts/check-ttd-migration.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.109.0",

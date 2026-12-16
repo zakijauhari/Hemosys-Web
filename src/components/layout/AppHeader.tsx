@@ -41,7 +41,7 @@ export function AppHeader() {
       <Container className="flex h-16 items-center justify-between gap-4">
         <Link
           to="/dashboard"
-          aria-label="HEMOSYS — dashboard"
+          aria-label="SIRANI — dashboard"
           onClick={close}
           className="shrink-0 rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2"
         >

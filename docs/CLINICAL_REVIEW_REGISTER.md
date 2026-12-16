@@ -1,4 +1,4 @@
-# HEMOSYS — Clinical Review Register
+# SIRANI — Clinical Review Register
 
 **Versi:** 1.4 (Stage 6.3.1 — AI-proposed implementation baseline)  
 **Tanggal verifikasi evidence:** 16 Desember 2026  

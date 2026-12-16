@@ -1,4 +1,4 @@
-# HEMOSYS — Database Schema
+# SIRANI — Database Schema
 
 **Versi:** 1.0-draft
 
@@ -61,8 +61,14 @@ Catatan keputusan consent (append-only). **Ditulis hanya oleh server** setelah p
 | `consent_method` | text | `digital` / `offline_school` / `institution` |
 | `evidence_ref` | text/null | Referensi bukti opaque; jangan simpan identitas wali di sini |
 | `age_band_at_consent` | text/null | Konteks kelompok usia saat consent |
+| `purpose` | text | `service` / `health_data` / `ai_explanation`; default `health_data` (migrasi 0011) |
 | `decided_at` | timestamptz | Waktu keputusan |
 | `created_at` | timestamptz | Audit |
+
+`purpose` ditambahkan pada migrasi `20261214090011_privacy_consent.sql`.
+Migrasi itu juga meng-seed notis draft `sirani-privacy-2026-12-draft`
+(`/privacy`) dan memberi grant minimum ke `service_role` (select notis;
+select+insert catatan). Purpose `ai_explanation` belum diaktifkan.
 
 Alur verifikasi wali final **belum diimplementasikan** dan menunggu tinjauan hukum/institusi (lihat `docs/PENDING_DECISIONS.md`). Persetujuan mandiri belum dianggap cukup untuk seluruh pengguna usia 12–15 tahun.
 

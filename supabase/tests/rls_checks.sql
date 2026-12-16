@@ -98,6 +98,15 @@ begin
   end;
 
   begin
+    insert into public.consent_records
+      (user_id, notice_version, status, actor_type, consent_method, purpose)
+    values (current_setting('hemosys.user_a')::uuid, 'notice-uji-1',
+            'granted', 'self', 'digital', 'marketing');
+    raise exception 'FAIL consent: purpose tidak valid diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
     insert into public.admin_audit_logs
       (admin_user_id, action, resource_type, metadata)
     values (current_setting('hemosys.user_c')::uuid, 'test', 'x',
@@ -291,14 +300,24 @@ begin
   if v_n <> 0 then raise exception 'FAIL A: role pengguna lain terlihat (%)', v_n; end if;
 
   -- TTD: jadwal & log sendiri; tidak boleh merujuk jadwal orang lain
-  insert into public.ttd_schedules (user_id, preferred_day)
-  values (current_setting('hemosys.user_a')::uuid, 3)
+  insert into public.ttd_schedules
+    (user_id, preferred_day, start_date, preferred_time, instructions)
+  values (current_setting('hemosys.user_a')::uuid, 3, current_date,
+          '19:00', 'Uji jadwal dari RLS')
   returning id into v_id;
   perform set_config('hemosys.sched_a', v_id::text, true);
 
   insert into public.ttd_logs (user_id, schedule_id, logged_date, status)
   values (current_setting('hemosys.user_a')::uuid,
           current_setting('hemosys.sched_a')::uuid, current_date, 'taken');
+
+  begin
+    insert into public.ttd_logs (user_id, schedule_id, logged_date, status)
+    values (current_setting('hemosys.user_a')::uuid,
+            current_setting('hemosys.sched_a')::uuid, current_date, 'taken');
+    raise exception 'FAIL A: log TTD duplikat tanggal diizinkan';
+  exception when unique_violation then null;
+  end;
 
   begin
     insert into public.ttd_logs (user_id, schedule_id, logged_date, status)
@@ -564,8 +583,9 @@ begin
   select count(*) into v_n from public.educational_contents;
   if v_n <> 1 then raise exception 'FAIL anon: konten terlihat % (harusnya hanya 1 published)', v_n; end if;
 
+  -- Satu notis uji + satu notis draft dari migrasi 0011.
   select count(*) into v_n from public.consent_notices;
-  if v_n <> 1 then raise exception 'FAIL anon: notis consent aktif tidak terbaca (%)', v_n; end if;
+  if v_n <> 2 then raise exception 'FAIL anon: notis consent aktif tidak terbaca (%)', v_n; end if;
 
   begin
     select count(*) into v_n from public.screening_sessions;
