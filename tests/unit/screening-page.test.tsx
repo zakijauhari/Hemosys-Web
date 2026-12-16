@@ -289,6 +289,9 @@ describe('halaman kuesioner', () => {
     ).toBeTruthy()
     expect(screen.getByText(/sering merasa cepat lelah/)).toBeTruthy()
     expect(screen.getByText(/Diskusikan keluhan atau hasil ini/)).toBeTruthy()
+    expect(
+      screen.getByText(/Jawaban berhasil disimpan dan hasil skrining/),
+    ).toBeTruthy()
   })
 
   it('menampilkan hasil tersimpan saat respons duplicate', async () => {

@@ -228,7 +228,7 @@ export function ScreeningResultStatusNotice({
 }) {
   const message =
     status === 'not_recorded'
-      ? 'Sesi ini tidak memiliki hasil skrining tersimpan. Sesi lama tidak dihitung ulang atau ditafsirkan kembali.'
+      ? 'Sesi ini tidak memiliki hasil skrining tersimpan. HEMOSYS tidak menghitung ulang atau menafsirkan hasil dari jawaban.'
       : 'Hasil skrining tersimpan tidak dapat ditampilkan saat ini. Silakan coba lagi nanti atau tanyakan kepada tenaga kesehatan.'
 
   return (

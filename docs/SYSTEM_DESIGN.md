@@ -489,3 +489,17 @@ Frontend hanya menampilkan `result` yang sudah divalidasi backend. Tidak ada
   serta tetap menampilkan riwayat jawaban.
 - Tidak ada UI admin layar hasil; endpoint admin tetap backend-only dan
   `explanation` masih `null`.
+
+Verifikasi Stage 6.4.7:
+- Viewport diperiksa: 360×800, 390×844, 768×1024, 1440×900 pada kuesioner,
+  riwayat, detail hasil tersedia, detail hasil panjang, out-of-scope,
+  not_recorded, dan unavailable.
+- Tidak ditemukan overflow horizontal, teks terpotong, atau komponen tumpang
+  tindih. Screenshot verifikasi disimpan di root kerja (tidak di-commit).
+- Hierarki heading, role `status` untuk notice/loading konfirmasi, fokus keyboard,
+  nama aksesibel tombol, dan urutan fokus diperiksa. Pemeriksaan kontras DOM
+  kustom tidak menemukan kegagalan pada teks utama, badge, atau notice.
+- Perbaikan: live region tersembunyi pada completion agar hasil async diumumkan;
+  wording `not_recorded` dibuat netral (bukan hanya "sesi lama").
+- Belum dilakukan: uji screen reader manual, zoom/reflow manual, dan uji
+  perangkat fisik. Automated axe tidak tersedia di dependensi proyek.

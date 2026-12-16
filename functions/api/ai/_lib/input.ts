@@ -3,13 +3,20 @@ import {
   type AiAgeBand,
   type AiExplanationInput,
   type AiFinding,
+  type AiFollowUp,
   type AiHbStatus,
 } from './types'
 
-const INPUT_KEYS = new Set(['findings', 'hbStatus', 'ageBand'])
+const INPUT_KEYS = new Set(['findings', 'hbStatus', 'followUp', 'ageBand'])
 const FINDING_KEYS = new Set(['code', 'description'])
 const FINDING_CODE_PATTERN = /^[a-z][a-z0-9_]{0,79}$/
 const HB_STATUSES = new Set<AiHbStatus>(['not_assessed', 'unknown'])
+const FOLLOW_UPS = new Set<AiFollowUp>([
+  'general_education',
+  'discuss_with_health_worker',
+  'clinical_assessment_recommended',
+  'not_applicable',
+])
 const MAX_FINDINGS = 30
 const MAX_DESCRIPTION_LENGTH = 500
 
@@ -95,6 +102,18 @@ export function validateExplanationInput(
     errors.push('hbStatus tidak valid.')
   }
 
+  let followUp: AiFollowUp | undefined
+  if (value.followUp !== undefined) {
+    if (
+      typeof value.followUp !== 'string' ||
+      !FOLLOW_UPS.has(value.followUp as AiFollowUp)
+    ) {
+      errors.push('followUp tidak valid.')
+    } else {
+      followUp = value.followUp as AiFollowUp
+    }
+  }
+
   let ageBand: AiAgeBand | undefined
   if (value.ageBand !== undefined) {
     if (
@@ -116,6 +135,7 @@ export function validateExplanationInput(
     value: {
       findings,
       hbStatus: hbStatus as AiHbStatus,
+      ...(followUp ? { followUp } : {}),
       ...(ageBand ? { ageBand } : {}),
     },
   }

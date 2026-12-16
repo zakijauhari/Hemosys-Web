@@ -73,4 +73,23 @@ describe('validateExplanationInput', () => {
     const result = validateExplanationInput({ ...validInput, findings })
     expect(result.ok).toBe(false)
   })
+
+  it('menerima followUp yang valid', () => {
+    const result = validateExplanationInput({
+      ...validInput,
+      followUp: 'discuss_with_health_worker',
+    })
+    expect(result.ok).toBe(true)
+    if (result.ok) {
+      expect(result.value.followUp).toBe('discuss_with_health_worker')
+    }
+  })
+
+  it('menolak followUp yang tidak dikenal', () => {
+    const result = validateExplanationInput({
+      ...validInput,
+      followUp: 'diagnosis',
+    })
+    expect(result.ok).toBe(false)
+  })
 })

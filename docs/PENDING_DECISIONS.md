@@ -151,6 +151,12 @@ Keputusan Stage 6.4.2/6.4.4/6.4.5/6.4.6:
   `not_recorded`/`unavailable` memakai pesan aman; riwayat memakai `has_result`;
   tidak ada perhitungan ulang atau aturan klinis di browser; token/AI belum
   dihubungkan.
+- Verifikasi Stage 6.4.7: viewport 360×800, 390×844, 768×1024, 1440×900;
+  tidak ada overflow horizontal; heading/focus/status/contrast dasar diperiksa;
+  live region completion ditambahkan. Uji screen reader manual, zoom/reflow,
+  perangkat fisik, dan automated axe **belum** dilakukan.
+- Wording Hb “ringan/sedang/berat” tetap berasal dari kontrak dan berstatus
+  `PENDING_CLINICAL_REVIEW`; bukan kategori klinis baru.
 
 Ditolak/tidak dilakukan: NOT NULL global pada kolom hasil, backfill otomatis,
 penafsiran ulang hasil lama dengan engine terbaru, grant tulis langsung ke

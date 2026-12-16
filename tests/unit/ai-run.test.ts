@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   REQUIRED_DISCLAIMER,
 } from '../../functions/api/ai/_lib/output'
@@ -36,15 +36,33 @@ function output() {
 
 class MockProvider implements ExplanationProvider {
   readonly id = 'mock'
+  readonly timeoutMs?: number
   constructor(
     private readonly handler: (
       input: AiExplanationInput,
       signal: AbortSignal,
     ) => Promise<unknown>,
-  ) {}
+    timeoutMs?: number,
+  ) {
+    this.timeoutMs = timeoutMs
+  }
 
   generate(input: AiExplanationInput, signal: AbortSignal) {
     return this.handler(input, signal)
+  }
+}
+
+async function capturedTimeoutMs(
+  provider: ExplanationProvider,
+  requested?: number,
+): Promise<number | undefined> {
+  const spy = vi.spyOn(globalThis, 'setTimeout')
+  try {
+    await runExplanation({ provider, input, timeoutMs: requested })
+    const call = spy.mock.calls.find((entry) => typeof entry[1] === 'number')
+    return call?.[1]
+  } finally {
+    spy.mockRestore()
   }
 }
 
@@ -92,6 +110,50 @@ describe('runExplanation', () => {
       timeoutMs: 20,
     })
     expect(result).toMatchObject({ ok: false, reason: 'timeout' })
+  })
+
+  it('memakai timeout dari provider tanpa timeout eksplisit', async () => {
+    const timeout = await capturedTimeoutMs(
+      new MockProvider(async () => output(), 20000),
+    )
+    expect(timeout).toBe(20000)
+  })
+
+  it('meneruskan nilai timeout konfigurasi yang berbeda', async () => {
+    const timeout = await capturedTimeoutMs(
+      new MockProvider(async () => output(), 12000),
+    )
+    expect(timeout).toBe(12000)
+  })
+
+  it('memakai default aman bila provider dan pemanggil tidak memberi timeout', async () => {
+    const timeout = await capturedTimeoutMs(new MockProvider(async () => output()))
+    expect(timeout).toBe(8000)
+  })
+
+  it('timeout eksplisit pemanggil menang atas timeout provider', async () => {
+    const timeout = await capturedTimeoutMs(
+      new MockProvider(async () => output(), 20000),
+      12345,
+    )
+    expect(timeout).toBe(12345)
+  })
+
+  it('timeout dari provider membatalkan request yang melewati batas', async () => {
+    let aborted = false
+    const provider = new MockProvider(
+      (_input, signal) =>
+        new Promise<never>((_resolve, reject) => {
+          signal.addEventListener('abort', () => {
+            aborted = true
+            reject(new Error('aborted'))
+          })
+        }),
+      20,
+    )
+    const result = await runExplanation({ provider, input })
+    expect(result).toMatchObject({ ok: false, reason: 'timeout' })
+    expect(aborted).toBe(true)
   })
 
   it('menolak input yang tidak valid sebelum memanggil provider', async () => {

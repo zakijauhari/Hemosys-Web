@@ -11,6 +11,14 @@ export type AiAgeBand = (typeof AI_AGE_BANDS)[number]
 // yang boleh masuk sampai ambang/wording Hb disahkan.
 export type AiHbStatus = 'not_assessed' | 'unknown'
 
+// Hanya arah tindak lanjut yang sudah ditentukan rule engine; LLM tidak boleh
+// membuat atau mengubah nilai ini.
+export type AiFollowUp =
+  | 'general_education'
+  | 'discuss_with_health_worker'
+  | 'clinical_assessment_recommended'
+  | 'not_applicable'
+
 export interface AiFinding {
   code: string
   description: string
@@ -19,6 +27,7 @@ export interface AiFinding {
 export interface AiExplanationInput {
   findings: AiFinding[]
   hbStatus: AiHbStatus
+  followUp?: AiFollowUp
   ageBand?: AiAgeBand
 }
 

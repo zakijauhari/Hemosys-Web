@@ -2,6 +2,9 @@ import type { AiExplanationInput } from './types'
 
 export interface ExplanationProvider {
   readonly id: string
+  // Timeout default provider (ms). runExplanation memakainya bila pemanggil
+  // tidak memberi timeoutMs eksplisit.
+  readonly timeoutMs?: number
   generate(
     input: AiExplanationInput,
     signal: AbortSignal,

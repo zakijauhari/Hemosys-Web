@@ -593,6 +593,10 @@ function CompletionView({
           description="Jawaban berhasil disimpan ke akunmu. Hasil ini adalah skrining awal, bukan diagnosis."
           badge={<Badge tone="brand">Tersimpan</Badge>}
         />
+        <p role="status" className="sr-only">
+          Peninjauan selesai. Jawaban berhasil disimpan dan hasil skrining
+          ditampilkan di halaman ini.
+        </p>
 
         <Card className="mt-8 p-6">
           <span className="flex h-12 w-12 items-center justify-center rounded-2xl bg-brand-50 text-brand-700">

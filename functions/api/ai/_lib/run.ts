@@ -5,6 +5,22 @@ import type { AiExplanationInput, AiExplanationOutput } from './types'
 
 const DEFAULT_TIMEOUT_MS = 8000
 
+function isValidTimeout(value: unknown): value is number {
+  return (
+    typeof value === 'number' && Number.isFinite(value) && value > 0
+  )
+}
+
+// Prioritas: timeout eksplisit pemanggil, lalu timeout provider, lalu default.
+function resolveTimeoutMs(
+  provider: ExplanationProvider,
+  requested: number | undefined,
+): number {
+  if (isValidTimeout(requested)) return requested
+  if (isValidTimeout(provider.timeoutMs)) return provider.timeoutMs
+  return DEFAULT_TIMEOUT_MS
+}
+
 export interface RunExplanationOptions {
   provider: ExplanationProvider
   input: unknown
@@ -48,12 +64,7 @@ export async function runExplanation(
   }
 
   const input: AiExplanationInput = inputValidation.value
-  const timeoutMs =
-    typeof options.timeoutMs === 'number' &&
-    Number.isFinite(options.timeoutMs) &&
-    options.timeoutMs > 0
-      ? options.timeoutMs
-      : DEFAULT_TIMEOUT_MS
+  const timeoutMs = resolveTimeoutMs(options.provider, options.timeoutMs)
 
   const controller = new AbortController()
   let timedOut = false
