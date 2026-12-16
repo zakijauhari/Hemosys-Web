@@ -181,6 +181,7 @@ try {
   })
 
   for (const deepLink of [
+    '/login',
     '/auth/callback',
     '/reset-password',
     '/consent',
@@ -904,9 +905,12 @@ try {
     assert.equal(response.status, 400)
   })
 
-  await test('endpoint API tidak dikenal => 404', async () => {
+  await test('endpoint API tidak dikenal => 404 JSON, bukan SPA index.html', async () => {
     const response = await call('/api/tidak-ada')
     assert.equal(response.status, 404)
+    assert.match(response.headers.get('content-type') ?? '', /application\/json/)
+    assert.equal(typeof response.data, 'object')
+    assert.equal(response.data.error, 'Endpoint tidak ditemukan')
   })
 
   await test('cancel tanpa pending => 404', async () => {

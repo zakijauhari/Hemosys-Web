@@ -37,8 +37,8 @@ Jika kelak beralih ke PKCE, `/auth/callback` harus menukar `code` lewat
 
 Jangan memakai wildcard domain luas. Nilai di atas harus sama persis dengan
 `window.location.origin` + path yang dikirim aplikasi. Agar tautan email tidak
-404, SPA fallback (`public/_redirects` -> `/* /index.html 200`) harus ter-build
-ke `dist/_redirects`; lihat `docs/DEPLOYMENT.md`.
+404, deep-link dilayani SPA fallback bawaan Cloudflare Pages (`index.html`);
+tidak perlu `_redirects`. Lihat `docs/DEPLOYMENT.md` §2.
 
 ### 2.2 Email provider
 

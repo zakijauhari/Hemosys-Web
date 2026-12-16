@@ -1,5 +1,0 @@
-# SPA fallback untuk React Router (deep-link seperti /auth/callback,
-# /reset-password, /consent, /privacy). Cloudflare Pages memproses Functions
-# (/api/*) dan aset statis sebelum aturan ini, sehingga API tetap ditangani
-# Functions dan aset tetap statis.
-/*    /index.html   200

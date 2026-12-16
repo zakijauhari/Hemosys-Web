@@ -54,7 +54,8 @@ Bukti lokal (mock) untuk AUTH-10/11 ada di `tests/unit/auth-routing.test.tsx`,
 
 ## 3. Cloudflare Pages routing (STAG-ROUTE)
 
-Diverifikasi **lokal** via `wrangler pages dev dist` + `_redirects`:
+Diverifikasi **lokal** via `wrangler pages dev dist` (SPA fallback bawaan
+Cloudflare Pages, tanpa `_redirects`):
 
 | ID | Langkah | Harapan | Status |
 |---|---|---|---|

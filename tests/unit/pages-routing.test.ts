@@ -16,25 +16,28 @@ function activeRules(text: string): string[] {
     .filter((line) => line && !line.startsWith('#'))
 }
 
+// Cloudflare Pages sudah punya SPA fallback bawaan: path tanpa aset/404.html
+// dilayani root index.html. Catch-all `/* /index.html 200` ditolak Cloudflare
+// sebagai infinite loop karena source `/*` juga mencocokkan `/index.html`.
 describe('Cloudflare Pages SPA fallback', () => {
-  const source = read('public/_redirects')
-
-  it('memuat fallback ke index.html untuk React Router', () => {
-    expect(source).not.toBeNull()
-    expect(activeRules(source as string)).toEqual(['/* /index.html 200'])
-  })
-
-  it('tidak menambahkan aturan yang menutupi /api', () => {
-    const rules = activeRules(source as string)
-    for (const rule of rules) {
-      expect(rule.startsWith('/api')).toBe(false)
+  it('tidak memakai catch-all _redirects ke /index.html', () => {
+    const source = read('public/_redirects')
+    if (source === null) return
+    for (const rule of activeRules(source)) {
+      expect(rule).not.toContain('/index.html')
     }
   })
 
-  it('disalin ke hasil build bila dist tersedia', () => {
-    const built = read('dist/_redirects')
-    if (built === null) return
-    expect(built).toContain('/index.html')
+  it('mengandalkan fallback bawaan: index.html root tanpa 404.html root', () => {
+    const dist = join(root, 'dist')
+    if (!existsSync(dist)) return
+    expect(existsSync(join(dist, 'index.html'))).toBe(true)
+    expect(existsSync(join(dist, '404.html'))).toBe(false)
+    expect(existsSync(join(dist, '_redirects'))).toBe(false)
+  })
+
+  it('menyediakan catch-all /api agar API tidak jatuh ke index.html', () => {
+    expect(read('functions/api/[[path]].ts')).not.toBeNull()
   })
 })
 

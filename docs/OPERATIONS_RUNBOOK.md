@@ -44,11 +44,11 @@ Membedakan sumber gangguan:
 
 | Gejala | Kemungkinan sumber | Cek |
 |---|---|---|
-| `/` gagal/blank, `/api/health` 200 | Frontend/build/routing | Build logs, `_redirects`, CSP console |
+| `/` gagal/blank, `/api/health` 200 | Frontend/build/routing | Build logs, SPA fallback bawaan, CSP console |
 | `/api/health` non-200/timeout | API Functions/deploy | Cloudflare Functions logs/status |
 | Health 200 tetapi login/data gagal | Supabase Auth/database | Supabase Dashboard/Logs, JWT, env |
 | Data tampil tetapi penjelasan AI gagal | TokenHarbor/AI (fallback aktif) | Log `ai_explanation`, env TokenHarbor |
-| Deep-link 404 | SPA fallback | `dist/_redirects` ter-build |
+| Deep-link 404 | SPA fallback | Tidak ada `404.html` root; `index.html` ada di `dist/` |
 
 Log aplikasi berbentuk JSON `{event,timestamp,...}`. Hanya metadata operasional;
 tidak boleh memuat token, email, jawaban, Hb, prompt, atau data kesehatan.
@@ -61,11 +61,11 @@ Event 5xx dicatat sebagai `api_error` dengan `status`/`errorType` saja.
    `SUPABASE_*`, `TOKENHARBOR_*` bila dipakai) dan bukan secret di repo.
 3. Pastikan `dist/_headers` ter-emit (plugin Vite) dan konfigurasi
    `wrangler.jsonc` valid. Jangan menambahkan `ratelimits` ke config Pages.
-4. **SPA fallback**: pastikan `dist/_redirects` ter-build dari
-   `public/_redirects` (`/* /index.html 200`). Deep-link (`/reset-password`,
-   `/auth/callback`, `/consent`, `/privacy`, `/dashboard`) harus 200;
-   `/api/*` tetap ditangani Functions dan `/assets/*` tetap statis. Lihat
-   `docs/DEPLOYMENT.md`.
+4. **SPA fallback**: tidak ada `_redirects`. Pastikan `dist/index.html` ada dan
+   tidak ada `dist/404.html` (file itu mematikan fallback bawaan). Deep-link
+   (`/login`, `/reset-password`, `/auth/callback`, `/consent`, `/privacy`,
+   `/dashboard`) harus 200; `/api/*` tetap ditangani Functions (404 JSON) dan
+   `/assets/*` tetap statis. Lihat `docs/DEPLOYMENT.md` §2.
 5. Rollback: gunakan "Rollback" ke deployment sebelumnya di Dashboard. Jangan
    menjalankan `supabase db reset` pada proyek remote.
 

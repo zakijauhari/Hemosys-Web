@@ -10,7 +10,8 @@ diverifikasi.
 - Output: `dist/` (lihat `wrangler.jsonc` -> `pages_build_output_dir`).
 - `dist/_headers` di-emit oleh plugin Vite (`vite.config.ts`) dengan origin
   Supabase dari `VITE_SUPABASE_URL` (custom domain didukung).
-- `dist/_redirects` disalin dari `public/_redirects`.
+- Tidak ada `_redirects`: SPA fallback memakai perilaku bawaan Cloudflare Pages
+  (lihat §2).
 - Jangan menambahkan `ratelimits` ke `wrangler.jsonc` (tidak didukung Pages).
 - Isolasi: gunakan **dua Pages project** terpisah (staging vs production) dan
   branch yang jelas. Prosedur provisioning staging ada di
@@ -18,23 +19,24 @@ diverifikasi.
 
 ## 2. SPA fallback dan deep-link
 
-`public/_redirects` berisi:
+**Tidak ada `_redirects`.** Cloudflare Pages sudah punya SPA fallback bawaan:
+bila sebuah path tidak cocok dengan aset statis maupun `404.html` root, Pages
+melayani `index.html` root (200) dan React Router menangani rute di klien.
 
-```text
-/*    /index.html   200
-```
-
-Artinya:
-
-- Deep-link React Router (`/auth/callback`, `/reset-password`, `/consent`,
+- Deep-link (`/login`, `/auth/callback`, `/reset-password`, `/consent`,
   `/privacy`, `/dashboard`, dsb.) dilayani `index.html`.
-- Cloudflare Pages memproses **Functions** dan **aset statis** sebelum aturan
-  fallback, sehingga `/api/*` tetap ditangani Functions (termasuk 404 JSON)
-  dan `/assets/*`, `/infographics/*`, `/favicon.svg` tetap statis.
-- Tanpa fallback ini, deep-link auth (reset/konfirmasi) berisiko 404.
+- `/api/*` tetap ditangani **Pages Functions**, termasuk catch-all
+  `functions/api/[[path]].ts` yang mengembalikan 404 JSON — API tidak pernah
+  jatuh ke `index.html`.
+- `/assets/*`, `/infographics/*`, `/favicon.svg` tetap dilayani statis.
+- Jangan menambahkan `/* /index.html 200` ke `_redirects`: Cloudflare menolaknya
+  sebagai *infinite loop* (source `/*` juga mencocokkan `/index.html`), sehingga
+  aturan itu tidak valid dan tidak berpengaruh.
+- Jangan membuat `404.html` di root build output: file itu mematikan SPA
+  fallback bawaan.
 
 Diverifikasi otomatis oleh `tests/unit/pages-routing.test.ts` dan
-`scripts/runtime-check.mjs`.
+`scripts/runtime-check.mjs` (via `wrangler pages dev dist`).
 
 ## 3. Environment (nama saja, tanpa nilai)
 
@@ -92,8 +94,9 @@ npm run build
 npm run test:runtime
 ```
 
-Build lokal juga harus menghasilkan `dist/_headers` dan `dist/_redirects`.
-Uji CSP di browser setelah deploy (login, gambar edukasi, callback auth).
+Build lokal harus menghasilkan `dist/_headers`. SPA fallback tidak butuh file
+`_redirects` (bawaan Pages). Uji CSP di browser setelah deploy (login, gambar
+edukasi, callback auth).
 
 ## 7. Rate limiting
 

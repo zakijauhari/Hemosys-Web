@@ -13,7 +13,7 @@ Nilai secret tidak boleh ditulis di dokumen ini.
 | Output directory | `dist` (`wrangler.jsonc` -> `pages_build_output_dir`) | Siap |
 | Wrangler config | `name: hemosys`, `compatibility_date: 2026-05-03`; tanpa `main`, tanpa `ratelimits` | Sesuai Pages |
 | Pages Functions | otomatis dari `functions/`; semua di bawah `/api/*` + catch-all JSON 404 | Siap |
-| SPA fallback | `public/_redirects` -> `/* /index.html 200` (ter-build ke `dist/_redirects`) | Siap, teruji |
+| SPA fallback | Bawaan Cloudflare Pages (root `index.html`); tanpa `_redirects` karena catch-all `/* /index.html 200` ditolak (infinite loop) | Siap, teruji |
 | Security headers | `dist/_headers` di-emit plugin Vite; CSP `connect-src` dari `VITE_SUPABASE_URL` | Siap |
 | Env frontend | `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`/`VITE_SUPABASE_ANON_KEY`, `VITE_CSP_CONNECT_SRC` | Siap (nilai manual) |
 | Env backend | `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` (secret), `TOKENHARBOR_*`, `RATE_LIMIT_ENFORCEMENT`, `ENVIRONMENT` | Siap (nilai manual) |
@@ -99,8 +99,9 @@ Aturan:
 - Node: set `NODE_VERSION` (mis. `22`) di Pages env bila ingin konsisten dengan
   lokal. Repo tidak memakai `engines`.
 - Bindings: **tidak ada** (tanpa KV/D1/DO; `ratelimits` tidak dipakai).
-- `dist/_headers` dan `dist/_redirects` harus ada pada hasil build; jika tidak,
-  cek plugin `vite.config.ts` dan `public/_redirects`.
+- `dist/_headers` harus ada pada hasil build (plugin `vite.config.ts`); jika
+  tidak, cek plugin. SPA fallback memakai perilaku bawaan Pages (tidak perlu
+  `_redirects`), asalkan `dist/index.html` ada dan tidak ada `dist/404.html`.
 
 ## 4. Prosedur deployment (via Git, manual)
 
