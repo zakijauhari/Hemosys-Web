@@ -161,7 +161,8 @@ Auth Admin API `deleteUser`, RLS dengan klaim JWT asli, backup/PITR.
 
 Frontend staging memakai `.env.staging.local` (URL + publishable key). Backend
 Functions memakai `.dev.vars` (URL staging + service-role key, gitignored).
-Jangan mencampur keduanya dengan nilai mock.
+Jangan mencampur keduanya dengan nilai mock. Untuk deployment Cloudflare Pages
+staging (project/branch/env), lihat `docs/STAGING_DEPLOYMENT.md`.
 
 ```bash
 npm run build:staging       # dist dengan env staging

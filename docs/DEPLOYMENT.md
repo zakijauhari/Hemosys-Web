@@ -12,6 +12,9 @@ diverifikasi.
   Supabase dari `VITE_SUPABASE_URL` (custom domain didukung).
 - `dist/_redirects` disalin dari `public/_redirects`.
 - Jangan menambahkan `ratelimits` ke `wrangler.jsonc` (tidak didukung Pages).
+- Isolasi: gunakan **dua Pages project** terpisah (staging vs production) dan
+  branch yang jelas. Prosedur provisioning staging ada di
+  `docs/STAGING_DEPLOYMENT.md`.
 
 ## 2. SPA fallback dan deep-link
 
@@ -68,10 +71,11 @@ persetujuan.
 ## 5. Deployment (prosedur, belum dijalankan)
 
 1. Pastikan seluruh test lulus (lihat §6).
-2. Konfirmasi env production dan secret terpasang di Pages.
+2. Konfirmasi env (staging/production) dan secret terpasang di Pages.
 3. Konfirmasi Supabase Auth/SMTP/redirect URL.
 4. Deploy dari Git melalui Cloudflare Pages (jangan `wrangler pages deploy`
-   manual tanpa persetujuan).
+   manual tanpa persetujuan). Untuk staging, ikuti
+   `docs/STAGING_DEPLOYMENT.md`.
 5. Verifikasi: `/`, `/api/health`, `/login`, `/privacy`, deep-link
    `/reset-password` dan `/auth/callback`, serta 404 JSON `/api/tidak-ada`.
 6. Rollback bila perlu melalui menu Deployments (bukan reset database).
