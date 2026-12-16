@@ -130,6 +130,10 @@ Alur permintaan penghapusan akun sudah diimplementasikan (tabel `account_deletio
 
 Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/jawaban/hasil/penjelasan, jadwal/log TTD. Audit log dipertahankan (aktor menjadi null). Backup/PITR tetap menyimpan salinan sampai masa simpan provider berakhir; ini harus dijelaskan di notis privasi dan kebijakan retensi. Penghapusan akun **tidak** dipicu otomatis dan tidak menghapus backup.
 
+Audit lengkap ada di `docs/DATA_RETENTION.md` dan `docs/BACKUP_RECOVERY.md`.
+Temuan penting: bukti consent ikut terhapus oleh cascade (keputusan retensi
+masih menunggu), dan cascade belum diuji end-to-end di Postgres nyata.
+
 ## 9. Keamanan Aplikasi
 
 - HTTPS.
@@ -142,6 +146,12 @@ Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/j
 - Error response tidak membocorkan stack trace/secret.
 - Backup dan prosedur pemulihan diuji.
 - Pisahkan environment development dan production.
+
+Operasional: `docs/OPERATIONS_RUNBOOK.md` dan `docs/INCIDENT_RESPONSE.md`.
+`GET /api/health` hanya liveness dan tidak memuat secret/versi. Log server
+terstruktur (`functions/api/_lib/log.ts`) membuang PII/data kesehatan; error 5xx
+mencatat hanya `errorType`, bukan pesan mentah. Monitoring/alert otomatis
+**belum aktif** dan belum diverifikasi.
 
 ## 10. Checklist Rilis
 
@@ -183,8 +193,8 @@ Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/j
 ### Rate limiting
 
 Implementasi: `functions/api/_lib/rate-limit.ts` memakai **Cloudflare Rate
-Limiting binding** (`env.RATE_LIMIT_*`), bukan `Map` in-memory. Kategori dan
-cakupan key:
+Limiting binding** (`env.RATE_LIMIT_*`), bukan `Map` in-memory. Setiap kategori
+punya binding dan cakupan key sendiri:
 
 | Kategori | Binding | Key | Endpoint |
 |---|---|---|---|
@@ -196,46 +206,75 @@ cakupan key:
 | `deletion` | `RATE_LIMIT_DELETION` | `user_id` | `POST/DELETE /api/account/deletion-request` |
 
 `RATE_LIMIT` (umum) dipakai sebagai fallback bila binding kategori tidak ada.
-Angka `limit`/`period` di kode hanya dokumentasi; batas sebenarnya diatur pada
-konfigurasi binding Cloudflare. Contoh `wrangler.jsonc` (verifikasi dukungan
-Rate Limiting binding untuk Pages sebelum deploy):
+Angka `limit`/`period` di `RATE_LIMIT_POLICIES` hanya dokumentasi; batas nyata
+diatur pada binding Cloudflare.
 
-```jsonc
-{
-  "ratelimits": [
-    { "name": "RATE_LIMIT_AUTH", "namespace_id": "1001", "simple": { "limit": 30, "period": 60 } },
-    { "name": "RATE_LIMIT_SCREENING", "namespace_id": "1002", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RATE_LIMIT_CONSENT", "namespace_id": "1003", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RATE_LIMIT_TTD", "namespace_id": "1004", "simple": { "limit": 30, "period": 60 } },
-    { "name": "RATE_LIMIT_AI", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RATE_LIMIT_DELETION", "namespace_id": "1006", "simple": { "limit": 5, "period": 300 } }
-  ]
-}
-```
+**Kompatibilitas Pages (hasil pemeriksaan).** Wrangler `4.86.0` yang dipakai
+proyek **tidak mendukung `ratelimits` pada config Pages**: field itu tidak ada
+di `supportedPagesConfigFields`, sehingga menambahkannya ke `wrangler.jsonc`
+yang berisi `pages_build_output_dir` akan ditolak validator ("Configuration
+file for Pages projects does not support ratelimits"). Karena itu:
 
-Keputusan dan keterbatasan:
+- **Jangan tambahkan `ratelimits` ke `wrangler.jsonc`.** Dijaga oleh
+  `tests/unit/rate-limit-config.test.ts`.
+- Native Rate Limiting binding hanya bisa dipakai bila API dipindah ke Worker
+  (dengan `main`), atau bila Cloudflare menambahkan dukungan untuk Pages.
+- Untuk Pages saat ini, gunakan **Cloudflare WAF Rate Limiting Rules** (level
+  zone/dashboard) atau binding yang didukung Pages (mis. KV/DO) sebagai
+  mekanisme production — masing-masing butuh keputusan pemilik dan konfigurasi
+  tambahan, belum diimplementasikan.
 
-- **Fail open**: bila binding tidak dikonfigurasi (local/dev) atau binding
-  error, request tetap diproses. Rate limiting adalah lapisan tambahan di
-  belakang autentikasi, bukan pengganti otorisasi. Ini mencegah outage bila
-  binding belum ada; tinjau ulang bila ingin fail-closed.
-- Tidak ada logging pada jalur rate limit agar tidak membocorkan key/PII.
-- Login/registrasi ditangani langsung oleh Supabase Auth (bukan Functions),
-  jadi rate limit auth kredensial harus diatur di Supabase/Cloudflare WAF.
-  Kategori `auth` di sini membatasi verifikasi token per IP pada endpoint akun.
-- Jika Rate Limiting binding belum didukung untuk Pages, gunakan Cloudflare
-  WAF Rate Limiting Rules; kode tetap fail open sampai binding tersedia.
-- Tidak ada rate limit khusus endpoint admin; andalkan auth + audit + WAF.
+**Mode dan fail-safe** (`_lib/rate-limit.ts`):
+
+- Default **opsional**: local/dev/testing fail-open bila binding tidak ada atau
+  error (request tetap diproses).
+- **Wajib** aktif bila `RATE_LIMIT_ENFORCEMENT=required`, atau `ENVIRONMENT=production`.
+  `RATE_LIMIT_ENFORCEMENT=optional` menang untuk memaksa fail-open.
+- Dalam mode wajib, limiter yang tidak tersedia/gagal menghasilkan **503**
+  (`RateLimitUnavailableError`) — bukan dilewati diam-diam. Batas yang tercapai
+  menghasilkan **429** (`RateLimitReachedError`). Keduanya sengaja dibedakan.
+- `unavailableRateLimitCategories(env)` dipakai untuk deteksi/diagnostik
+  kategori yang belum punya limiter.
+- Tidak ada logging pada jalur rate limit agar key/PII tidak bocor.
+
+Login/registrasi ditangani langsung oleh Supabase Auth (bukan Functions), jadi
+rate limit kredensial harus diatur di Supabase/WAF. Kategori `auth` di sini
+membatasi verifikasi token per IP pada endpoint akun. Endpoint admin belum
+punya rate limit khusus.
+
+**Keterbatasan rate limiting Cloudflare** (berlaku bila binding/WAF aktif):
+
+- Batas bersifat **approximate dan per-location** (per-colo/edge), bukan
+  global. Trafik yang tersebar antar lokasi bisa melewati batas total, dan
+  penghitungan dapat sedikit berbeda di tiap edge.
+- KV/DO-based limiter punya karakter lebih lemah (KV: eventual consistency;
+  DO: lebih kuat tetapi butuh `script_name` Worker terpisah untuk Pages).
+- Rate limiting adalah lapisan tambahan di belakang autentikasi, bukan
+  pengganti otorisasi.
+
+**Konfigurasi production yang masih harus dilakukan (belum aktif):**
+
+1. Putuskan mekanisme limiter production: WAF Rate Limiting Rules, KV/DO, atau
+   pindah API ke Worker agar bisa memakai `[[ratelimits]]`.
+2. Pasang binding/WAF tersebut dan verifikasi perilaku 429/503 di environment
+   production.
+3. Baru setelah itu set `RATE_LIMIT_ENFORCEMENT=required` (atau `ENVIRONMENT=production`).
+
+Selama belum ada binding, **jangan** menyalakan mode wajib: endpoint sensitif
+akan mengembalikan 503 dan tidak bisa dipakai. Jangan mengklaim rate limiting
+aktif sebelum langkah 1–3 selesai.
 
 ### HTTP security headers
 
-`public/_headers` (disalin ke `dist/_headers` oleh Vite) memasang untuk semua
-aset statis:
+Sumber tunggal template ada di `src/lib/security/headers-template.ts`; plugin
+Vite (`vite.config.ts`) meng-emit `dist/_headers` saat build. Karena bukan file
+`public/` statis, `connect-src` dapat ditulis dengan origin sebenarnya. Untuk
+semua aset statis dipasang:
 
 - `Content-Security-Policy`: `default-src 'self'`, `script-src 'self'` (tanpa
   `unsafe-inline`/`unsafe-eval`), `style-src 'self' 'unsafe-inline'`,
-  `img-src 'self' data: blob:`, `connect-src 'self' https://*.supabase.co
-  wss://*.supabase.co`, `object-src 'none'`, `base-uri 'self'`,
+  `img-src 'self' data: blob:`, `connect-src 'self' <origin Supabase + wss>`
+  (wildcard hanya fallback), `object-src 'none'`, `base-uri 'self'`,
   `frame-ancestors 'none'`, `form-action 'self'`, `upgrade-insecure-requests`.
 - `Strict-Transport-Security`, `X-Content-Type-Options: nosniff`,
   `X-Frame-Options: DENY`, `Referrer-Policy`,
@@ -247,10 +286,38 @@ Alasan kompatibilitas:
 - `style-src 'unsafe-inline'` diperlukan karena React memakai atribut `style`
   dinamis (mis. lebar progress). Script tetap tanpa `unsafe-inline`/`eval`
   karena hasil build Vite hanya memuat skrip eksternal.
-- `connect-src` memakai wildcard `*.supabase.co`; bila memakai custom domain
-  Supabase, tambahkan origin tersebut.
+- `connect-src` memakai origin Supabase sebenarnya dari `VITE_SUPABASE_URL`
+  saat build (termasuk **custom/self-hosted Supabase domain**), plus versi
+  `wss://`. Origin tambahan dapat diberikan lewat `VITE_CSP_CONNECT_SRC`
+  (dipisah koma; hanya http/https/ws/wss yang diterima). Wildcard
+  `https://*.supabase.co` hanya fallback bila URL tidak tersedia saat build.
+  Ini menghindari kebutuhan mengedit header manual untuk custom domain.
 - `_headers` hanya berlaku untuk aset statis. Respons API menetapkan
   `X-Content-Type-Options: nosniff` dan `Referrer-Policy: no-referrer` lewat
   helper `json()` di `functions/api/admin/_lib/guard.ts`.
 - `_headers` diuji lewat `tests/unit/security-headers.test.ts` dan runtime
   (`scripts/runtime-check.mjs`) pada respons halaman dan API.
+
+### Rekomendasi rate limiting production (Stage 7.6)
+
+Native Rate Limiting binding tidak kompatibel dengan Pages pada Wrangler
+4.86.0. Evaluasi mekanisme yang kompatibel:
+
+| Opsi | Kompatibilitas Pages | Konsistensi | Biaya/kompleksitas | Catatan |
+|---|---|---|---|---|
+| WAF Rate Limiting Rules | Ya (level zone) | Per-lokasi, kasar | Rendah; tergantung paket | Tanpa perubahan kode; cocok untuk burst/IP |
+| KV counter | Ya (binding KV) | Eventual consistency | Menengah; butuh KV + kode | Per-user limit bisa; rawan race ringan |
+| Durable Objects | Ya, tetapi butuh `script_name` Worker terpisah | Kuat/atomik | Tinggi; infra + deployment | Untuk batas ketat lintas-lokasi |
+| Pindah API ke Worker | Ya untuk `[[ratelimits]]` | Kuat | Tinggi; arsitektur berubah | Hanya jika binding native wajib |
+
+**Rekomendasi:** mulai dengan **Cloudflare WAF Rate Limiting Rules** sebagai
+mekanisme production utama untuk Pages (tanpa mengubah arsitektur), sambil
+mempertahankan adapter fail-open Stage 7.3 sebagai lapisan tambahan.
+Jika nanti dibutuhkan batas per pengguna yang ketat di level aplikasi,
+pertimbangkan KV (lebih sederhana) atau Durable Objects (lebih konsisten),
+dengan persetujuan pemilik. Migrasi API ke Worker hanya jika binding native
+benar-benar diperlukan.
+
+Jangan menyalakan `RATE_LIMIT_ENFORCEMENT=required` sebelum mekanisme dipilih,
+dipasang, dan diverifikasi; sampai saat itu rate limiting production **belum
+aktif**. Tidak ada layanan berbayar yang ditambahkan.

@@ -6,6 +6,7 @@ import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import {
   ArrowRightIcon,
+  CheckIcon,
   ClipboardCheckIcon,
   ShieldCheckIcon,
 } from '../components/ui/Icons'
@@ -169,36 +170,84 @@ export function EducationPage() {
 
       <InfographicGallery />
 
-      <Card className="mt-10 overflow-hidden bg-brand-800 p-6 text-white sm:p-8">
-        <div className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
-          <div className="max-w-2xl">
-            <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white/10 text-white">
-              <ClipboardCheckIcon className="h-5 w-5" />
+      <section
+        aria-labelledby="screening-invitation"
+        className="relative mt-10 overflow-hidden rounded-card bg-brand-900 px-6 py-8 text-white shadow-lift sm:px-10 sm:py-10"
+      >
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -right-20 -top-24 h-64 w-64 rounded-full bg-brand-500/25 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -bottom-28 -left-16 h-56 w-56 rounded-full bg-brand-300/20 blur-3xl"
+        />
+
+        <div className="relative grid gap-8 lg:grid-cols-[1.1fr_0.9fr] lg:items-center">
+          <div>
+            <span className="inline-flex items-center gap-2 rounded-full bg-white/10 px-3 py-1 text-xs font-semibold uppercase tracking-[0.14em] text-brand-100 ring-1 ring-inset ring-white/15">
+              <ClipboardCheckIcon className="h-4 w-4" aria-hidden="true" />
+              Skrining awal
             </span>
-            <h2 className="mt-4 text-2xl font-extrabold tracking-tight">
-              Ingin merangkum faktor risikomu?
+            <h2
+              id="screening-invitation"
+              className="mt-4 text-2xl font-extrabold tracking-tight sm:text-3xl"
+            >
+              Kenali Risiko Anemia Sejak Dini
             </h2>
-            <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
-              Skrining awal SIRANI membantumu mencatat faktor yang perlu
-              diperhatikan. Hasilnya edukatif, bukan diagnosis.
+            <p className="mt-3 max-w-xl text-sm leading-relaxed text-white/85 sm:text-base">
+              Jawab pertanyaan skrining untuk mengenali faktor risiko anemia
+              yang perlu kamu perhatikan. Hasil SIRANI bersifat edukatif dan
+              bukan diagnosis.
+            </p>
+
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-2">
+              {['20 pertanyaan', 'Hasil edukatif', 'Bukan diagnosis'].map(
+                (item) => (
+                  <li
+                    key={item}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-white/80"
+                  >
+                    <CheckIcon
+                      className="h-3.5 w-3.5 text-brand-300"
+                      aria-hidden="true"
+                    />
+                    {item}
+                  </li>
+                ),
+              )}
+            </ul>
+
+            <div className="mt-7 flex flex-col gap-3 sm:flex-row sm:items-center">
+              <Link
+                to="/screening"
+                className="inline-flex h-12 items-center justify-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-brand-900 shadow-soft transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900"
+              >
+                Mulai Skrining
+                <ArrowRightIcon className="h-4 w-4" aria-hidden="true" />
+              </Link>
+              <Link
+                to="/login"
+                className="inline-flex h-12 items-center justify-center rounded-full border border-white/35 px-6 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-900"
+              >
+                Sudah punya akun? Masuk
+              </Link>
+            </div>
+          </div>
+
+          <div className="mx-auto w-full max-w-sm">
+            <div className="rounded-[1.75rem] bg-white/95 p-3 shadow-lift ring-1 ring-white/25">
+              <EducationIllustration
+                name="anemia"
+                className="w-full rounded-[1.25rem]"
+              />
+            </div>
+            <p className="mt-3 text-center text-[11px] leading-relaxed text-white/60">
+              Ilustrasi edukasi, bukan hasil pemeriksaan.
             </p>
           </div>
-          <div className="flex shrink-0 flex-col gap-3 sm:flex-row">
-            <Link
-              to="/screening"
-              className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full bg-white px-5 text-sm font-semibold text-brand-800 transition-colors hover:bg-brand-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-800"
-            >
-              Mulai skrining
-            </Link>
-            <Link
-              to="/login"
-              className="inline-flex h-11 items-center justify-center whitespace-nowrap rounded-full border border-white/40 px-5 text-sm font-semibold text-white transition-colors hover:bg-white/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-brand-800"
-            >
-              Masuk
-            </Link>
-          </div>
         </div>
-      </Card>
+      </section>
 
       <Card className="mt-6 bg-surface-muted p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start">

@@ -69,6 +69,21 @@ const ConsentPage = lazy(() =>
     default: module.ConsentPage,
   })),
 )
+const ForgotPasswordPage = lazy(() =>
+  import('../pages/ForgotPasswordPage').then((module) => ({
+    default: module.ForgotPasswordPage,
+  })),
+)
+const ResetPasswordPage = lazy(() =>
+  import('../pages/ResetPasswordPage').then((module) => ({
+    default: module.ResetPasswordPage,
+  })),
+)
+const AuthCallbackPage = lazy(() =>
+  import('../pages/AuthCallbackPage').then((module) => ({
+    default: module.AuthCallbackPage,
+  })),
+)
 
 export function AppRoutes() {
   return (
@@ -80,6 +95,9 @@ export function AppRoutes() {
           <Route path="education" element={<EducationPage />} />
           <Route path="education/:slug" element={<EducationArticlePage />} />
           <Route path="privacy" element={<PrivacyPage />} />
+          <Route path="forgot-password" element={<ForgotPasswordPage />} />
+          <Route path="reset-password" element={<ResetPasswordPage />} />
+          <Route path="auth/callback" element={<AuthCallbackPage />} />
           <Route element={<PublicOnlyRoute />}>
             <Route path="login" element={<LoginPage />} />
             <Route path="register" element={<RegisterPage />} />

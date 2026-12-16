@@ -67,3 +67,31 @@ export function getSignUpErrorMessage(error: unknown): string {
 export function getSignOutErrorMessage(): string {
   return 'Keluar dari akun gagal. Periksa koneksi lalu coba lagi.'
 }
+
+export function getPasswordResetErrorMessage(error: unknown): string {
+  if (isRateLimited(error)) {
+    return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'
+  }
+  if (isNetworkFailure(error)) {
+    return 'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi lalu coba lagi.'
+  }
+  return 'Permintaan reset belum dapat diproses. Coba lagi nanti.'
+}
+
+export function getPasswordUpdateErrorMessage(error: unknown): string {
+  const { code } = errorInfo(error)
+
+  if (code === 'same_password') {
+    return 'Kata sandi baru tidak boleh sama dengan kata sandi sebelumnya.'
+  }
+  if (code === 'weak_password') {
+    return 'Kata sandi belum memenuhi syarat. Gunakan kata sandi yang lebih kuat.'
+  }
+  if (isRateLimited(error)) {
+    return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'
+  }
+  if (isNetworkFailure(error)) {
+    return 'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi lalu coba lagi.'
+  }
+  return 'Kata sandi belum dapat diperbarui. Coba lagi nanti.'
+}

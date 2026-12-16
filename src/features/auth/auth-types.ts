@@ -29,8 +29,14 @@ export type SignOutResult =
   | { ok: true }
   | { ok: false; message: string }
 
+export type AuthActionResult =
+  | { ok: true }
+  | { ok: false; message: string }
+
 export interface AuthContextValue extends AuthState {
   signIn: (input: SignInInput) => Promise<SignInResult>
   signUp: (input: SignUpInput) => Promise<SignUpResult>
   signOut: () => Promise<SignOutResult>
+  requestPasswordReset: (email: string) => Promise<AuthActionResult>
+  updatePassword: (password: string) => Promise<AuthActionResult>
 }

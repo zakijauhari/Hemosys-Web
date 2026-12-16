@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 const auth = vi.hoisted(() => ({
   getSession: vi.fn(),
@@ -6,6 +6,8 @@ const auth = vi.hoisted(() => ({
   signInWithPassword: vi.fn(),
   signOut: vi.fn(),
   signUp: vi.fn(),
+  resetPasswordForEmail: vi.fn(),
+  updateUser: vi.fn(),
 }))
 
 vi.mock('../../src/lib/supabase/client', () => ({
@@ -14,6 +16,8 @@ vi.mock('../../src/lib/supabase/client', () => ({
 
 import {
   readInitialSession,
+  requestPasswordReset,
+  requestPasswordUpdate,
   requestSignIn,
   requestSignOut,
   requestSignUp,
@@ -24,6 +28,10 @@ const session = { access_token: 'token' }
 
 beforeEach(() => {
   vi.clearAllMocks()
+})
+
+afterEach(() => {
+  vi.unstubAllGlobals()
 })
 
 describe('auth service', () => {
@@ -94,5 +102,57 @@ describe('auth service', () => {
     expect(onChange).toHaveBeenCalledWith(session)
     stop()
     expect(unsubscribe).toHaveBeenCalledOnce()
+  })
+
+  it('registrasi mengarahkan konfirmasi ke /auth/callback same-origin', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://sirani.test' } })
+    auth.signUp.mockResolvedValue({ data: { session: null }, error: null })
+
+    await requestSignUp({
+      displayName: 'Pengguna Uji',
+      email: 'uji@contoh.test',
+      password: 'rahasia123',
+    })
+
+    expect(auth.signUp).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: expect.objectContaining({
+          emailRedirectTo: 'https://sirani.test/auth/callback',
+        }),
+      }),
+    )
+  })
+
+  it('reset password memakai resetPasswordForEmail dengan redirect same-origin', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://sirani.test' } })
+    auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+
+    const result = await requestPasswordReset('uji@contoh.test')
+
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'uji@contoh.test',
+      { redirectTo: 'https://sirani.test/reset-password' },
+    )
+    expect(result).toEqual({ error: null })
+  })
+
+  it('update password memakai updateUser dengan kata sandi baru', async () => {
+    auth.updateUser.mockResolvedValue({ data: { user: {} }, error: null })
+
+    const result = await requestPasswordUpdate('sandiBaru123')
+
+    expect(auth.updateUser).toHaveBeenCalledWith({ password: 'sandiBaru123' })
+    expect(result).toEqual({ error: null })
+  })
+
+  it('tanpa window, redirect tidak diisi (aman di non-browser)', async () => {
+    auth.resetPasswordForEmail.mockResolvedValue({ data: {}, error: null })
+
+    await requestPasswordReset('uji@contoh.test')
+
+    expect(auth.resetPasswordForEmail).toHaveBeenCalledWith(
+      'uji@contoh.test',
+      { redirectTo: undefined },
+    )
   })
 })

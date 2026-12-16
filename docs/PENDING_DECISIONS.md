@@ -60,7 +60,9 @@ Sesuai persetujuan:
 
 ## 3. Retensi dan backup — BELUM FINAL, tidak ada auto-delete
 
-Belum ada durasi final dan belum ada penghapusan otomatis. Opsi awal:
+Audit rinci: `docs/DATA_RETENTION.md`, `docs/BACKUP_RECOVERY.md`. Backup/PITR
+belum dikonfigurasi/diverifikasi. Belum ada durasi final dan belum ada
+penghapusan otomatis. Opsi awal:
 
 | Data | Opsi retensi |
 |---|---|
@@ -187,3 +189,27 @@ Belum diputuskan / menunggu peninjauan (jangan diterapkan sepihak):
 - Kontak pengelola, kanal pengaduan, dan tinjauan hukum atas teks notis.
 - Perlukah gating consent untuk TTD dan riwayat skrining.
 - Pengaktifan AI untuk data kesehatan nyata dan consent terpisahnya.
+
+## Rate limiting production (Stage 7.3 follow-up)
+
+Sudah diputuskan secara teknis:
+
+- Adapter rate limiting memakai binding Cloudflare bila tersedia.
+- Local/dev/testing **fail-open**; mode wajib (`RATE_LIMIT_ENFORCEMENT=required`
+  atau `ENVIRONMENT=production`) menghasilkan **503** bila limiter tidak ada/gagal,
+  dan **429** bila batas tercapai. Keduanya dibedakan.
+- Rate limiting **belum aktif** di production dan belum boleh diklaim aktif.
+
+Temuan kompatibilitas: Wrangler `4.86.0` menolak `ratelimits` pada config Pages
+(`pages_build_output_dir`), jadi native Rate Limiting binding tidak bisa
+dideklarasikan untuk Pages saat ini.
+
+Belum diputuskan / menunggu pemilik:
+
+- Mekanisme production: rekomendasi teknis (Stage 7.6) adalah mulai dari WAF
+  Rate Limiting Rules, lalu KV/DO bila butuh batas per pengguna, dan hanya
+  pindah API ke Worker bila binding native benar-benar diperlukan. Lihat
+  `docs/SECURITY.md` §12.
+- Batas final per kategori (nilai di kode hanya usulan/dokumentasi).
+- Apakah mode wajib diaktifkan sebelum/bersamaan dengan peluncuran.
+- Kebijakan saat limiter gagal di production (503) dan komunikasi ke pengguna.

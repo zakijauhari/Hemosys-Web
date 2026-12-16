@@ -1,7 +1,9 @@
 import type { PagesFunction } from '@cloudflare/workers-types'
+import { logServerEvent } from '../../_lib/log'
 import { enforceRateLimit } from '../../_lib/rate-limit'
 import { requireUser } from '../../account/_lib/auth'
 import { buildDeterministicExplanation } from '../../ai/_lib/deterministic'
+import type { AiExecutionMetadata } from '../../ai/_lib/metadata'
 import {
   createExplanationOrchestrator,
   type OrchestrationResult,
@@ -101,8 +103,24 @@ export function createExplanationHandler(
         )
       }
 
+      const metadataLogger = {
+        log(metadata: AiExecutionMetadata) {
+          // Hanya metadata operasional; tidak ada prompt/jawaban/data kesehatan.
+          logServerEvent('ai_explanation', {
+            aiStatus: metadata.status,
+            provider: metadata.provider,
+            model: metadata.requested_model,
+            durationMs: metadata.response_time_ms,
+            finishReason: metadata.finish_reason,
+          })
+        },
+      }
+
       try {
-        const orchestrator = createOrchestratorFn(context.env, { privacyGate })
+        const orchestrator = createOrchestratorFn(context.env, {
+          privacyGate,
+          metadataLogger,
+        })
         return json(publicExplanation(await orchestrator.explain(mapped.result)))
       } catch {
         // Kesalahan konfigurasi/provider tidak boleh menghilangkan fallback.

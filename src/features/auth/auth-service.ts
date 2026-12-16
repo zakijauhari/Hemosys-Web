@@ -27,6 +27,12 @@ export async function requestSignIn(input: SignInInput) {
   return { session: data.session, error }
 }
 
+// Redirect selalu same-origin dan path tetap; tidak ada input pengguna.
+function appRedirect(path: string): string | undefined {
+  if (typeof window === 'undefined') return undefined
+  return `${window.location.origin}${path}`
+}
+
 export async function requestSignUp(input: SignUpInput) {
   const { data, error } = await supabase.auth.signUp({
     email: input.email,
@@ -35,8 +41,7 @@ export async function requestSignUp(input: SignUpInput) {
       data: {
         display_name: input.displayName,
       },
-      emailRedirectTo:
-        typeof window !== 'undefined' ? window.location.origin : undefined,
+      emailRedirectTo: appRedirect('/auth/callback'),
     },
   })
 
@@ -45,5 +50,19 @@ export async function requestSignUp(input: SignUpInput) {
 
 export async function requestSignOut() {
   const { error } = await supabase.auth.signOut()
+  return { error }
+}
+
+// Tautan pemulihan resmi Supabase; token tidak dibuat/ditangani aplikasi.
+export async function requestPasswordReset(email: string) {
+  const { error } = await supabase.auth.resetPasswordForEmail(email, {
+    redirectTo: appRedirect('/reset-password'),
+  })
+  return { error }
+}
+
+// Hanya bisa berhasil bila ada sesi (termasuk sesi recovery dari tautan email).
+export async function requestPasswordUpdate(password: string) {
+  const { error } = await supabase.auth.updateUser({ password })
   return { error }
 }

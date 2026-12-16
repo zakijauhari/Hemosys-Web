@@ -1,6 +1,8 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
+import { connectSources, renderHeaders } from '../../src/lib/security/csp'
+import { HEADERS_TEMPLATE } from '../../src/lib/security/headers-template'
 
 const root = process.cwd()
 
@@ -40,12 +42,11 @@ function cspDirectives(csp: string): Map<string, string> {
   return directives
 }
 
-describe('public/_headers', () => {
-  const source = read('public/_headers')
+describe('template _headers', () => {
+  const source = HEADERS_TEMPLATE
 
   it('ada dan memasang header keamanan di root', () => {
-    expect(source).not.toBeNull()
-    const headers = parseHeaderBlock(source as string, '/*')
+    const headers = parseHeaderBlock(source, '/*')
     expect(headers.get('x-content-type-options')).toBe('nosniff')
     expect(headers.get('x-frame-options')).toBe('DENY')
     expect(headers.get('referrer-policy')).toBe(
@@ -58,7 +59,7 @@ describe('public/_headers', () => {
   })
 
   it('CSP membatasi sumber dan kompatibel dengan aplikasi', () => {
-    const headers = parseHeaderBlock(source as string, '/*')
+    const headers = parseHeaderBlock(source, '/*')
     const csp = headers.get('content-security-policy') as string
     const directives = cspDirectives(csp)
 
@@ -94,6 +95,59 @@ describe('public/_headers', () => {
     if (built === null) return
     expect(built).toContain('Content-Security-Policy')
     expect(built).toContain('X-Content-Type-Options: nosniff')
+  })
+})
+
+describe('CSP connect-src per environment', () => {
+  const template = HEADERS_TEMPLATE
+
+  it('memakai origin Supabase sebenarnya, bukan wildcard', () => {
+    const rendered = renderHeaders(template, {
+      supabaseUrl: 'https://abcd.supabase.co',
+    })
+    expect(rendered).toContain(
+      "connect-src 'self' https://abcd.supabase.co wss://abcd.supabase.co",
+    )
+    expect(rendered).not.toContain('*.supabase.co')
+  })
+
+  it('mendukung custom/self-hosted Supabase domain', () => {
+    const rendered = renderHeaders(template, {
+      supabaseUrl: 'https://api.contoh.org',
+    })
+    expect(rendered).toContain('https://api.contoh.org')
+    expect(rendered).toContain('wss://api.contoh.org')
+    expect(rendered).not.toContain('*.supabase.co')
+  })
+
+  it('fallback wildcard bila URL tidak tersedia atau tidak valid', () => {
+    expect(connectSources({})).toContain('https://*.supabase.co')
+    expect(connectSources({ supabaseUrl: 'bukan-url' })).toContain(
+      'https://*.supabase.co',
+    )
+    expect(connectSources({ supabaseUrl: 'ftp://contoh.org' })).toContain(
+      'https://*.supabase.co',
+    )
+  })
+
+  it('menambahkan origin ekstra dan menolak sumber tidak aman', () => {
+    const sources = connectSources({
+      extraConnectSrc:
+        'https://api.contoh.org, javascript:alert(1), https://user:pass@x.test, wss://ws.contoh.org',
+    })
+    expect(sources).toContain('https://api.contoh.org')
+    expect(sources).toContain('wss://ws.contoh.org')
+    expect(sources.join(' ')).not.toContain('javascript:')
+    expect(sources.join(' ')).not.toContain('user:pass')
+  })
+
+  it('hanya mengganti connect-src, header lain utuh', () => {
+    const rendered = renderHeaders(template, {
+      supabaseUrl: 'https://abcd.supabase.co',
+    })
+    expect(rendered).toContain('Strict-Transport-Security')
+    expect(rendered).toContain('X-Frame-Options: DENY')
+    expect(rendered).toContain("script-src 'self'")
   })
 })
 

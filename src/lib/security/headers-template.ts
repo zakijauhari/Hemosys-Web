@@ -1,4 +1,7 @@
-/*
+// Satu sumber template `_headers`. File ini di-emit ke `dist/_headers` oleh
+// plugin Vite di vite.config.ts. `connect-src` ditulis ulang saat build agar
+// memakai origin Supabase sebenarnya (lihat src/lib/security/csp.ts).
+export const HEADERS_TEMPLATE = `/*
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: strict-origin-when-cross-origin
@@ -13,3 +16,4 @@
 
 /infographics/*
   Cache-Control: public, max-age=604800
+`

@@ -1,7 +1,8 @@
-import { describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { HttpError } from '../../functions/api/admin/_lib/authorize'
 import {
+  errorResponse,
   withAdminAudit,
   withSuperAdminAudit,
   type AdminGuardDeps,
@@ -19,6 +20,42 @@ const operation = {
   resourceType: 'screening_session',
   resourceId: 'sesi-1',
 }
+
+let logSpy: ReturnType<typeof vi.spyOn>
+
+beforeEach(() => {
+  logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
+})
+
+afterEach(() => {
+  vi.restoreAllMocks()
+})
+
+describe('errorResponse', () => {
+  it('500 mencatat tipe error tanpa pesan atau PII', async () => {
+    const response = errorResponse(
+      new Error('koneksi database internal untuk uji@contoh.test'),
+    )
+
+    expect(response.status).toBe(500)
+    const payload = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0])) as Record<
+      string,
+      unknown
+    >
+    expect(payload.event).toBe('api_error')
+    expect(payload.status).toBe(500)
+    expect(payload.errorType).toBe('Error')
+    const serialized = JSON.stringify(payload)
+    expect(serialized).not.toContain('uji@contoh.test')
+    expect(serialized).not.toContain('koneksi database')
+  })
+
+  it('HttpError tidak dicatat sebagai kegagalan internal', () => {
+    const response = errorResponse(new HttpError(403, 'Akses ditolak'))
+    expect(response.status).toBe(403)
+    expect(logSpy).not.toHaveBeenCalled()
+  })
+})
 
 function adminContext() {
   return {

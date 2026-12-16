@@ -10,6 +10,12 @@
 SUPABASE_URL=
 SUPABASE_SERVICE_ROLE_KEY=
 
+# Rate limiting (Functions). Biarkan kosong/optional untuk local/dev/testing
+# (fail-open). Set "required" hanya setelah limiter kompatibel terpasang.
+RATE_LIMIT_ENFORCEMENT=
+# "production" membuat rate limiting wajib; nilai lain non-production.
+ENVIRONMENT=
+
 # TokenHarbor (server-only). Isi hanya setelah kontrak API diverifikasi.
 TOKENHARBOR_API_KEY=
 TOKENHARBOR_BASE_URL=

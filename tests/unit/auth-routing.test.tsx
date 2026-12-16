@@ -371,4 +371,32 @@ describe('AuthProvider lifecycle', () => {
     unmount()
     expect(unsubscribe).toHaveBeenCalledOnce()
   })
+
+  it('event refresh sesi memperbarui token di context', async () => {
+    service.readInitialSession.mockResolvedValue(demoSession)
+
+    function SessionProbe() {
+      const { session } = useAuth()
+      return <output data-testid="token">{session?.access_token ?? 'none'}</output>
+    }
+
+    render(
+      <AuthProvider>
+        <SessionProbe />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => {
+      expect(screen.getByTestId('token').textContent).toBe('token')
+    })
+
+    await act(async () => {
+      authListener?.({
+        ...demoSession,
+        access_token: 'token-hasil-refresh',
+      } as AuthSession)
+    })
+
+    expect(screen.getByTestId('token').textContent).toBe('token-hasil-refresh')
+  })
 })

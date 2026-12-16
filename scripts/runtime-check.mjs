@@ -180,6 +180,27 @@ try {
     assert.match(await response.text(), /SIRANI/)
   })
 
+  for (const deepLink of [
+    '/auth/callback',
+    '/reset-password',
+    '/consent',
+    '/privacy',
+    '/dashboard',
+  ]) {
+    await test(`SPA fallback ${deepLink} => index.html 200`, async () => {
+      const response = await fetch(`${base}${deepLink}`)
+      assert.equal(response.status, 200)
+      assert.match(response.headers.get('content-type') ?? '', /text\/html/)
+      assert.match(await response.text(), /SIRANI/)
+    })
+  }
+
+  await test('static asset tetap dilayani sebagai aset', async () => {
+    const response = await fetch(`${base}/favicon.svg`)
+    assert.equal(response.status, 200)
+    assert.match(response.headers.get('content-type') ?? '', /xml|svg/)
+  })
+
   await test('security headers diterapkan pada halaman statis', async () => {
     const response = await fetch(`${base}/`)
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
@@ -199,6 +220,20 @@ try {
     const response = await call('/api/account/age-band')
     assert.equal(response.headers.get('x-content-type-options'), 'nosniff')
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer')
+  })
+
+  await test('health endpoint => 200 minimal tanpa data sensitif', async () => {
+    const response = await call('/api/health')
+    assert.equal(response.status, 200)
+    assert.deepEqual(Object.keys(response.data).sort(), [
+      'service',
+      'status',
+      'time',
+    ])
+    assert.equal(response.data.status, 'ok')
+    const text = JSON.stringify(response.data)
+    assert.equal(text.includes('SUPABASE'), false)
+    assert.equal(text.includes('rahasia'), false)
   })
 
   await test('rate limit tanpa binding => fail open, request tetap diproses', async () => {

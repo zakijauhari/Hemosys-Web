@@ -135,7 +135,7 @@ describe('halaman pusat edukasi', () => {
     renderEducationPage()
 
     expect(
-      screen.getByRole('link', { name: 'Mulai skrining' }).getAttribute('href'),
+      screen.getByRole('link', { name: 'Mulai Skrining' }).getAttribute('href'),
     ).toBe('/screening')
   })
 })

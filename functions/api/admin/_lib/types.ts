@@ -11,6 +11,12 @@ export interface Env {
   TOKENHARBOR_BASE_URL?: string
   TOKENHARBOR_MODEL?: string
   TOKENHARBOR_TIMEOUT_MS?: string
+  // `required` membuat endpoint sensitif gagal 503 bila limiter tidak tersedia.
+  // Selain itu (default), limiter dilewati untuk local/dev/testing.
+  RATE_LIMIT_ENFORCEMENT?: string
+  // Bila bernilai `production`, rate limiting wajib meski RATE_LIMIT_ENFORCEMENT
+  // tidak diisi. Nilai lain diperlakukan sebagai non-production.
+  ENVIRONMENT?: string
   RATE_LIMIT?: RateLimitBinding
   RATE_LIMIT_AUTH?: RateLimitBinding
   RATE_LIMIT_SCREENING?: RateLimitBinding

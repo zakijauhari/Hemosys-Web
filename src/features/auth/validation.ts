@@ -8,8 +8,23 @@ export interface RegisterValues extends LoginValues {
   confirmPassword: string
 }
 
+export interface ForgotPasswordValues {
+  email: string
+}
+
+export interface ResetPasswordValues {
+  password: string
+  confirmPassword: string
+}
+
 export type LoginErrors = Partial<Record<keyof LoginValues, string>>
 export type RegisterErrors = Partial<Record<keyof RegisterValues, string>>
+export type ForgotPasswordErrors = Partial<
+  Record<keyof ForgotPasswordValues, string>
+>
+export type ResetPasswordErrors = Partial<
+  Record<keyof ResetPasswordValues, string>
+>
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -17,27 +32,31 @@ export function normalizeEmail(email: string): string {
   return email.trim()
 }
 
+function emailFieldError(email: string): string | undefined {
+  if (!email) return 'Email wajib diisi.'
+  if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
+    return 'Masukkan alamat email yang valid.'
+  }
+  return undefined
+}
+
+function newPasswordError(password: string): string | undefined {
+  if (!password) return 'Kata sandi wajib diisi.'
+  if (password.length < 8) return 'Kata sandi minimal 8 karakter.'
+  return undefined
+}
+
 export function validateLogin(values: LoginValues): LoginErrors {
   const errors: LoginErrors = {}
-  const email = normalizeEmail(values.email)
-
-  if (!email) {
-    errors.email = 'Email wajib diisi.'
-  } else if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
-    errors.email = 'Masukkan alamat email yang valid.'
-  }
-
-  if (!values.password) {
-    errors.password = 'Kata sandi wajib diisi.'
-  }
-
+  const emailError = emailFieldError(normalizeEmail(values.email))
+  if (emailError) errors.email = emailError
+  if (!values.password) errors.password = 'Kata sandi wajib diisi.'
   return errors
 }
 
 export function validateRegister(values: RegisterValues): RegisterErrors {
   const errors: RegisterErrors = {}
   const displayName = values.displayName.trim()
-  const email = normalizeEmail(values.email)
 
   if (!displayName) {
     errors.displayName = 'Nama lengkap wajib diisi.'
@@ -45,24 +64,40 @@ export function validateRegister(values: RegisterValues): RegisterErrors {
     errors.displayName = 'Nama lengkap maksimal 80 karakter.'
   }
 
-  if (!email) {
-    errors.email = 'Email wajib diisi.'
-  } else if (email.length > 254 || !EMAIL_PATTERN.test(email)) {
-    errors.email = 'Masukkan alamat email yang valid.'
-  }
+  const emailError = emailFieldError(normalizeEmail(values.email))
+  if (emailError) errors.email = emailError
 
-  if (!values.password) {
-    errors.password = 'Kata sandi wajib diisi.'
-  } else if (values.password.length < 8) {
-    errors.password = 'Kata sandi minimal 8 karakter.'
-  }
+  const passwordError = newPasswordError(values.password)
+  if (passwordError) errors.password = passwordError
 
   if (!values.confirmPassword) {
     errors.confirmPassword = 'Ulangi kata sandi untuk konfirmasi.'
-  } else if (
-    values.password &&
-    values.confirmPassword !== values.password
-  ) {
+  } else if (values.password && values.confirmPassword !== values.password) {
+    errors.confirmPassword = 'Konfirmasi kata sandi tidak sama.'
+  }
+
+  return errors
+}
+
+export function validateForgotPassword(
+  values: ForgotPasswordValues,
+): ForgotPasswordErrors {
+  const errors: ForgotPasswordErrors = {}
+  const emailError = emailFieldError(normalizeEmail(values.email))
+  if (emailError) errors.email = emailError
+  return errors
+}
+
+export function validateResetPassword(
+  values: ResetPasswordValues,
+): ResetPasswordErrors {
+  const errors: ResetPasswordErrors = {}
+  const passwordError = newPasswordError(values.password)
+  if (passwordError) errors.password = passwordError
+
+  if (!values.confirmPassword) {
+    errors.confirmPassword = 'Ulangi kata sandi untuk konfirmasi.'
+  } else if (values.password && values.confirmPassword !== values.password) {
     errors.confirmPassword = 'Konfirmasi kata sandi tidak sama.'
   }
 

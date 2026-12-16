@@ -4,10 +4,15 @@ import type { Env } from '../../functions/api/admin/_lib/types'
 import {
   clientIp,
   enforceRateLimit,
+  isRateLimitRequired,
   RATE_LIMIT_MESSAGE,
   RATE_LIMIT_POLICIES,
+  RATE_LIMIT_UNAVAILABLE_MESSAGE,
+  RateLimitReachedError,
+  RateLimitUnavailableError,
   rateLimitKey,
   resolveRateLimitBinding,
+  unavailableRateLimitCategories,
 } from '../../functions/api/_lib/rate-limit'
 
 const baseEnv: Env = {
@@ -161,5 +166,112 @@ describe('clientIp', () => {
 
   it('mengembalikan unknown bila header tidak ada', () => {
     expect(clientIp(new Request('https://sirani.test/api'))).toBe('unknown')
+  })
+})
+
+describe('mode production vs local', () => {
+  it('default opsional (fail open) tanpa penanda production', () => {
+    expect(isRateLimitRequired(baseEnv)).toBe(false)
+  })
+
+  it('ENVIRONMENT=production mewajibkan limiter', () => {
+    expect(isRateLimitRequired({ ...baseEnv, ENVIRONMENT: 'production' })).toBe(
+      true,
+    )
+  })
+
+  it('override optional menang atas ENVIRONMENT=production', () => {
+    expect(
+      isRateLimitRequired({
+        ...baseEnv,
+        ENVIRONMENT: 'production',
+        RATE_LIMIT_ENFORCEMENT: 'optional',
+      }),
+    ).toBe(false)
+  })
+
+  it('RATE_LIMIT_ENFORCEMENT=required mewajibkan limiter', () => {
+    expect(
+      isRateLimitRequired({ ...baseEnv, RATE_LIMIT_ENFORCEMENT: 'required' }),
+    ).toBe(true)
+  })
+})
+
+describe('fail-safe di mode wajib', () => {
+  const requiredEnv: Env = {
+    ...baseEnv,
+    RATE_LIMIT_ENFORCEMENT: 'required',
+  }
+
+  it('binding tidak tersedia => 503, bukan 429 dan bukan dilewati', async () => {
+    const promise = enforceRateLimit(requiredEnv, 'auth', '203.0.113.7')
+    await expect(promise).rejects.toBeInstanceOf(RateLimitUnavailableError)
+    await expect(
+      enforceRateLimit(requiredEnv, 'auth', '203.0.113.7'),
+    ).rejects.toMatchObject({
+      status: 503,
+      message: RATE_LIMIT_UNAVAILABLE_MESSAGE,
+    })
+  })
+
+  it('binding gagal => 503, bukan fail-open', async () => {
+    await expect(
+      enforceRateLimit(
+        {
+          ...requiredEnv,
+          RATE_LIMIT_CONSENT: binding(new Error('limiter down')),
+        },
+        'consent',
+        'user-a',
+      ),
+    ).rejects.toBeInstanceOf(RateLimitUnavailableError)
+  })
+
+  it('limit tercapai => 429 yang berbeda dari kegagalan konfigurasi', async () => {
+    await expect(
+      enforceRateLimit(
+        {
+          ...requiredEnv,
+          RATE_LIMIT_DELETION: binding({ success: false }),
+        },
+        'deletion',
+        'user-a',
+      ),
+    ).rejects.toBeInstanceOf(RateLimitReachedError)
+    await expect(
+      enforceRateLimit(
+        {
+          ...requiredEnv,
+          RATE_LIMIT_DELETION: binding({ success: false }),
+        },
+        'deletion',
+        'user-a',
+      ),
+    ).rejects.toMatchObject({ status: 429, message: RATE_LIMIT_MESSAGE })
+  })
+
+  it('binding tersedia dan lolos => request diproses', async () => {
+    await expect(
+      enforceRateLimit(
+        {
+          ...requiredEnv,
+          RATE_LIMIT_DELETION: binding({ success: true }),
+        },
+        'deletion',
+        'user-a',
+      ),
+    ).resolves.toBeUndefined()
+  })
+
+  it('mendeteksi kategori yang belum punya limiter', () => {
+    expect(unavailableRateLimitCategories(requiredEnv).sort()).toEqual(
+      Object.keys(RATE_LIMIT_POLICIES).sort(),
+    )
+    const partiallyConfigured = unavailableRateLimitCategories({
+      ...requiredEnv,
+      RATE_LIMIT_AI: binding({ success: true }),
+    })
+    expect(partiallyConfigured).not.toContain('ai_explanation')
+    expect(partiallyConfigured).toContain('auth')
   })
 })

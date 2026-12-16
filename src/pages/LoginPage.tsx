@@ -151,6 +151,15 @@ export function LoginPage() {
             </fieldset>
           </form>
 
+          <p className="mt-4 text-sm">
+            <Link
+              to="/forgot-password"
+              className="font-semibold text-brand-700 underline-offset-4 hover:underline"
+            >
+              Lupa kata sandi?
+            </Link>
+          </p>
+
           <div className="mt-6 border-t border-line pt-5 text-sm text-muted">
             Belum punya akun?{' '}
             <Link

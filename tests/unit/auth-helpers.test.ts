@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  getPasswordResetErrorMessage,
+  getPasswordUpdateErrorMessage,
   getSignInErrorMessage,
   getSignOutErrorMessage,
   getSignUpErrorMessage,
@@ -7,8 +9,10 @@ import {
 import { getSafeReturnPath } from '../../src/features/auth/redirect'
 import {
   hasErrors,
+  validateForgotPassword,
   validateLogin,
   validateRegister,
+  validateResetPassword,
 } from '../../src/features/auth/validation'
 
 describe('validasi autentikasi', () => {
@@ -58,6 +62,64 @@ describe('validasi autentikasi', () => {
         confirmPassword: 'rahasia123',
       }).displayName,
     ).toBe('Nama lengkap maksimal 80 karakter.')
+  })
+})
+
+describe('validasi reset kata sandi', () => {
+  it('lupa kata sandi menolak email kosong/tidak valid', () => {
+    expect(validateForgotPassword({ email: '' })).toEqual({
+      email: 'Email wajib diisi.',
+    })
+    expect(validateForgotPassword({ email: 'bukan-email' })).toEqual({
+      email: 'Masukkan alamat email yang valid.',
+    })
+    expect(validateForgotPassword({ email: ' uji@contoh.test ' })).toEqual({})
+  })
+
+  it('reset kata sandi menolak sandi pendek dan konfirmasi berbeda', () => {
+    const errors = validateResetPassword({
+      password: 'pendek',
+      confirmPassword: 'beda',
+    })
+    expect(errors.password).toBe('Kata sandi minimal 8 karakter.')
+    expect(errors.confirmPassword).toBe('Konfirmasi kata sandi tidak sama.')
+    expect(hasErrors(errors)).toBe(true)
+  })
+
+  it('reset kata sandi menerima isian valid', () => {
+    expect(
+      validateResetPassword({
+        password: 'rahasia123',
+        confirmPassword: 'rahasia123',
+      }),
+    ).toEqual({})
+  })
+})
+
+describe('pesan error reset/update kata sandi', () => {
+  it('tidak membocorkan detail internal dan memetakan rate limit/jaringan', () => {
+    const generic = getPasswordResetErrorMessage({
+      message: 'relation users does not exist',
+    })
+    expect(generic).not.toContain('relation')
+    expect(getPasswordResetErrorMessage({ status: 429 })).toContain(
+      'Terlalu banyak permintaan',
+    )
+    expect(
+      getPasswordResetErrorMessage({ name: 'AuthRetryableFetchError' }),
+    ).toContain('Tidak dapat terhubung')
+  })
+
+  it('update kata sandi memetakan same_password dan weak_password', () => {
+    expect(getPasswordUpdateErrorMessage({ code: 'same_password' })).toContain(
+      'tidak boleh sama',
+    )
+    expect(getPasswordUpdateErrorMessage({ code: 'weak_password' })).toContain(
+      'belum memenuhi syarat',
+    )
+    expect(getPasswordUpdateErrorMessage({ code: 'unexpected' })).not.toContain(
+      'token',
+    )
   })
 })
 

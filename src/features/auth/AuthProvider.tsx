@@ -8,6 +8,8 @@ import {
 } from 'react'
 import type { AuthSession } from '@supabase/supabase-js'
 import {
+  getPasswordResetErrorMessage,
+  getPasswordUpdateErrorMessage,
   getSignInErrorMessage,
   getSignOutErrorMessage,
   getSignUpErrorMessage,
@@ -15,12 +17,15 @@ import {
 import { AuthContext } from './auth-context'
 import {
   readInitialSession,
+  requestPasswordReset as requestPasswordResetService,
+  requestPasswordUpdate,
   requestSignIn,
   requestSignOut,
   requestSignUp,
   watchAuthState,
 } from './auth-service'
 import type {
+  AuthActionResult,
   AuthState,
   SignInInput,
   SignInResult,
@@ -138,9 +143,46 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [])
 
+  const requestPasswordReset = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      try {
+        const { error } = await requestPasswordResetService(email)
+        if (error) {
+          return { ok: false, message: getPasswordResetErrorMessage(error) }
+        }
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: getPasswordResetErrorMessage(error) }
+      }
+    },
+    [],
+  )
+
+  const updatePassword = useCallback(
+    async (password: string): Promise<AuthActionResult> => {
+      try {
+        const { error } = await requestPasswordUpdate(password)
+        if (error) {
+          return { ok: false, message: getPasswordUpdateErrorMessage(error) }
+        }
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: getPasswordUpdateErrorMessage(error) }
+      }
+    },
+    [],
+  )
+
   const value = useMemo(
-    () => ({ ...state, signIn, signUp, signOut }),
-    [state, signIn, signUp, signOut],
+    () => ({
+      ...state,
+      signIn,
+      signUp,
+      signOut,
+      requestPasswordReset,
+      updatePassword,
+    }),
+    [state, signIn, signUp, signOut, requestPasswordReset, updatePassword],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

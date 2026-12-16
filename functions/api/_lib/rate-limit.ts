@@ -54,6 +54,22 @@ export const RATE_LIMIT_POLICIES: Record<RateLimitCategory, RateLimitPolicy> = {
 }
 
 export const RATE_LIMIT_MESSAGE = 'Terlalu banyak permintaan. Coba lagi nanti.'
+export const RATE_LIMIT_UNAVAILABLE_MESSAGE =
+  'Pembatas permintaan belum tersedia. Coba lagi nanti.'
+
+// 429: batas tercapai (perilaku normal). 503: limiter tidak tersedia/gagal
+// (masalah konfigurasi), sengaja dibedakan agar tidak tertukar dengan 429.
+export class RateLimitReachedError extends HttpError {
+  constructor() {
+    super(429, RATE_LIMIT_MESSAGE)
+  }
+}
+
+export class RateLimitUnavailableError extends HttpError {
+  constructor() {
+    super(503, RATE_LIMIT_UNAVAILABLE_MESSAGE)
+  }
+}
 
 function asBinding(value: unknown): RateLimitBinding | undefined {
   if (
@@ -67,7 +83,7 @@ function asBinding(value: unknown): RateLimitBinding | undefined {
 }
 
 // Binding per kategori dipakai bila ada; jika tidak, jatuh ke `RATE_LIMIT`
-// umum. Bila keduanya tidak ada, pemanggil fail open.
+// umum. Bila keduanya tidak ada, pemanggil menentukan fail-open/fail-safe.
 export function resolveRateLimitBinding(
   env: Env,
   category: RateLimitCategory,
@@ -76,6 +92,22 @@ export function resolveRateLimitBinding(
   return (
     asBinding(bindings[RATE_LIMIT_POLICIES[category].bindingName]) ??
     asBinding(bindings.RATE_LIMIT)
+  )
+}
+
+// Production wajib: `RATE_LIMIT_ENFORCEMENT=required`, atau `ENVIRONMENT=production`.
+// Override `optional` tetap menang agar dev dapat memaksa fail-open.
+export function isRateLimitRequired(env: Env): boolean {
+  const explicit = (env.RATE_LIMIT_ENFORCEMENT ?? '').trim().toLowerCase()
+  if (explicit === 'required') return true
+  if (explicit === 'optional') return false
+  return (env.ENVIRONMENT ?? '').trim().toLowerCase() === 'production'
+}
+
+// Dipakai untuk deteksi/diagnostik: kategori yang belum punya limiter.
+export function unavailableRateLimitCategories(env: Env): RateLimitCategory[] {
+  return (Object.keys(RATE_LIMIT_POLICIES) as RateLimitCategory[]).filter(
+    (category) => !resolveRateLimitBinding(env, category),
   )
 }
 
@@ -94,25 +126,30 @@ export function clientIp(request: Request): string {
   return ip
 }
 
-// Fail open: bila binding tidak tersedia atau gagal, request tetap diproses.
-// Rate limiting adalah lapisan tambahan di belakang autentikasi, bukan
-// pengganti otorisasi. Tidak ada logging agar tidak membocorkan PII/data.
+// Fail-open hanya untuk local/dev/testing (mode opsional). Dalam mode wajib,
+// limiter yang tidak tersedia atau gagal menjadi 503, bukan dilewati diam-diam.
+// Tidak ada logging agar key/PII tidak bocor.
 export async function enforceRateLimit(
   env: Env,
   category: RateLimitCategory,
   identifier: string,
 ): Promise<void> {
+  const required = isRateLimitRequired(env)
   const binding = resolveRateLimitBinding(env, category)
-  if (!binding) return
+  if (!binding) {
+    if (required) throw new RateLimitUnavailableError()
+    return
+  }
 
   let result: { success: boolean } | undefined
   try {
     result = await binding.limit({ key: rateLimitKey(category, identifier) })
   } catch {
+    if (required) throw new RateLimitUnavailableError()
     return
   }
 
   if (result && result.success === false) {
-    throw new HttpError(429, RATE_LIMIT_MESSAGE)
+    throw new RateLimitReachedError()
   }
 }

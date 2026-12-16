@@ -107,6 +107,80 @@ describe('rate limit pada endpoint sensitif', () => {
     expect(createOrchestrator).not.toHaveBeenCalled()
   })
 
+  it('mode wajib: screening 503 bila limiter tidak tersedia (tidak diam-diam lolos)', async () => {
+    const rpc = vi.fn(async () => ({ data: null, error: null }))
+    const hasHealthConsent = vi.fn(async () => true)
+    const handler = createScreeningPostHandler({
+      requireUser: (async () => ({
+        client: { rpc } as unknown as SupabaseClient,
+        userId: ownerId,
+      })) as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      hasHealthConsent:
+        hasHealthConsent as unknown as typeof import('../../functions/api/account/_lib/consent').hasGrantedHealthConsent,
+    })
+
+    const response = await invoke(handler, '/api/screenings', {
+      SUPABASE_URL: 'https://contoh.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'uji',
+      RATE_LIMIT_ENFORCEMENT: 'required',
+    }, { method: 'POST', body: JSON.stringify({ client_request_id: sessionId }) })
+
+    expect(response.status).toBe(503)
+    expect(hasHealthConsent).not.toHaveBeenCalled()
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('mode wajib: consent 503 bila limiter tidak tersedia', async () => {
+    const insert = vi.fn(() => ({ error: null }))
+    const client = { from: () => ({ insert }) } as unknown as SupabaseClient
+    const handler = createConsentHandlers({
+      requireUser: (async () => ({ client, userId: ownerId })) as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+    })
+
+    const response = await invoke(
+      handler.onRequestPost,
+      '/api/account/consent',
+      {
+        SUPABASE_URL: 'https://contoh.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'uji',
+        RATE_LIMIT_ENFORCEMENT: 'required',
+      },
+      { method: 'POST', body: JSON.stringify({}) },
+    )
+
+    expect(response.status).toBe(503)
+    expect(insert).not.toHaveBeenCalled()
+  })
+
+  it('mode wajib: explanation 503 bila limiter tidak tersedia', async () => {
+    const from = vi.fn()
+    const createOrchestrator = vi.fn()
+    const handler = createExplanationHandler({
+      requireUser: (async () => ({
+        client: { from } as unknown as SupabaseClient,
+        userId: ownerId,
+      })) as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator:
+        createOrchestrator as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator,
+      privacyGate: () => false,
+    })
+
+    const response = await invoke(
+      handler,
+      `/api/screenings/${sessionId}/explanation`,
+      {
+        SUPABASE_URL: 'https://contoh.supabase.co',
+        SUPABASE_SERVICE_ROLE_KEY: 'uji',
+        RATE_LIMIT_ENFORCEMENT: 'required',
+      },
+      { method: 'POST' },
+    )
+
+    expect(response.status).toBe(503)
+    expect(from).not.toHaveBeenCalled()
+    expect(createOrchestrator).not.toHaveBeenCalled()
+  })
+
   it('tidak menerapkan limit ke endpoint saat binding tidak tersedia', async () => {
     const rpc = vi.fn(async () => ({ data: null, error: null }))
     const hasHealthConsent = vi.fn(async () => false)

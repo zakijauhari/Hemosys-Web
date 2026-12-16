@@ -17,7 +17,9 @@ publishable di `.env.staging.local` (gitignored).
 | Data | Sintetis saja | Sintetis saja | Data responden nyata (setelah persetujuan) |
 
 Business logic tidak boleh bergantung pada lingkungan. Perpindahan dari lokal
-ke Supabase Cloud hanya mengganti nilai environment, bukan kode.
+ke Supabase Cloud hanya mengganti nilai environment, bukan kode. Konfigurasi
+build/deploy Cloudflare Pages (SPA fallback, env, rollback) ada di
+`docs/DEPLOYMENT.md`.
 
 ## 2. Variabel dan validasi
 
@@ -32,6 +34,9 @@ ke Supabase Cloud hanya mengganti nilai environment, bukan kode.
 | `TOKENHARBOR_BASE_URL` | backend Functions | tanpa `VITE_` | Endpoint provider (https) |
 | `TOKENHARBOR_MODEL` | backend Functions | tanpa `VITE_` | Nama model |
 | `TOKENHARBOR_TIMEOUT_MS` | backend Functions | tanpa `VITE_` | Timeout 1000–30000 ms; default 8000 |
+| `RATE_LIMIT_ENFORCEMENT` | backend Functions | tanpa `VITE_` | `required` mewajibkan limiter (503 bila tidak ada); default/`optional` fail-open untuk local/dev/testing |
+| `ENVIRONMENT` | backend Functions | tanpa `VITE_` | `production` membuat rate limiting wajib; nilai lain non-production |
+| `VITE_CSP_CONNECT_SRC` | build frontend | `VITE_` | Origin tambahan untuk CSP `connect-src` (dipisah koma); opsional |
 
 Aturan:
 
@@ -116,7 +121,9 @@ npm run test:runtime              # otomatis: Wrangler :8799 + mock ephemeral
 - Mock Auth mendukung password grant, signup (tanpa session, untuk menguji
   tampilan konfirmasi email), refresh, logout, dan CORS terbatas pada origin
   loopback `:5173`/`:8788`. Mock **tidak mengirim email** dan tidak menyediakan
-  endpoint konfirmasi. Akun seed
+  endpoint konfirmasi maupun recovery; alur tersebut diuji dengan mock service
+  di unit/component test. Konfigurasi production ada di `docs/AUTH_SETUP.md`.
+  Akun seed
   `uji-a@contoh.test` sampai `uji-d@contoh.test` memakai password dummy lokal
   `Uji12345!`; hanya untuk mock, bukan kredensial nyata. Akun hasil signup tidak
   dapat dipakai login karena status email belum dikonfirmasi.

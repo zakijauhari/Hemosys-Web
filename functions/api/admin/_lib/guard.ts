@@ -1,4 +1,5 @@
 import type { SupabaseClient } from '@supabase/supabase-js'
+import { logServerEvent } from '../../_lib/log'
 import type { AdminContext, SuperAdminContext } from './authorize'
 import { HttpError, requireAdmin, requireSuperAdmin } from './authorize'
 import { writeAudit, type AuditEntry } from './audit'
@@ -64,6 +65,11 @@ export function errorResponse(error: unknown): Response {
   if (error instanceof HttpError) {
     return json({ error: error.message }, error.status)
   }
+  // Hanya tipe error yang dicatat; pesan bisa memuat detail DB/PII.
+  logServerEvent('api_error', {
+    status: 500,
+    errorType: error instanceof Error ? error.name : typeof error,
+  })
   // Jangan bocorkan detail internal.
   return json({ error: 'Permintaan gagal diproses' }, 500)
 }
