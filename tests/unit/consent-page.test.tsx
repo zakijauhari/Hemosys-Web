@@ -81,20 +81,21 @@ afterEach(() => {
 })
 
 describe('ConsentPage', () => {
-  it('menampilkan tepat dua checkbox tanpa elemen wali atau Ringkasan cepat', async () => {
+  it('menampilkan dua checkbox wajib + satu opsional AI tanpa elemen wali', async () => {
     global.fetch = vi.fn(async () => jsonResponse(overviewPending)) as unknown as typeof fetch
 
     renderPage()
     await screen.findByText(/Dokumen yang kamu setujui/)
 
     const boxes = screen.getAllByRole('checkbox')
-    expect(boxes).toHaveLength(2)
+    expect(boxes).toHaveLength(3)
+    expect(screen.getByText(/Opsional\./)).toBeTruthy()
     expect(screen.queryByText(/persetujuan wali/i)).toBeNull()
     expect(screen.queryByText(/Ringkasan cepat/i)).toBeNull()
     expect(screen.queryByText(/belum untuk peluncuran publik/i)).toBeNull()
   })
 
-  it('memakai styling checkbox yang seragam untuk kedua persetujuan', async () => {
+  it('memakai styling checkbox yang seragam', async () => {
     global.fetch = vi.fn(async () => jsonResponse(overviewPending)) as unknown as typeof fetch
 
     renderPage()
@@ -102,11 +103,12 @@ describe('ConsentPage', () => {
 
     const boxes = screen.getAllByRole('checkbox')
     expect(boxes[0].className).toBe(boxes[1].className)
+    expect(boxes[0].className).toBe(boxes[2].className)
     expect(boxes[0].className).toMatch(/\bh-5\b/)
     expect(boxes[0].className).toMatch(/\bw-5\b/)
   })
 
-  it('tidak dapat lanjut sampai kedua consent dicentang, lalu mengirim dua purpose', async () => {
+  it('AI opsional: lanjut tanpa AI, body default ai_explanation false', async () => {
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
       const method = (init?.method ?? 'GET').toUpperCase()
       if (method === 'POST') return jsonResponse(overviewPending)
@@ -141,6 +143,66 @@ describe('ConsentPage', () => {
       notice_version: notice.version,
       service: true,
       health_data: true,
+      ai_explanation: false,
     })
+  })
+
+  it('mengirim ai_explanation true bila checkbox opsional dicentang', async () => {
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const method = (init?.method ?? 'GET').toUpperCase()
+      return jsonResponse(overviewPending)
+    })
+    global.fetch = fetchMock as unknown as typeof fetch
+
+    renderPage()
+    await screen.findByText(/Dokumen yang kamu setujui/)
+
+    fireEvent.click(screen.getByLabelText(/Saya menyetujui penggunaan layanan SIRANI/i))
+    fireEvent.click(screen.getByLabelText(/Saya menyetujui pemrosesan data kesehatan/i))
+    fireEvent.click(screen.getByLabelText(/diproses oleh\s+layanan AI eksternal/i))
+    fireEvent.click(screen.getByRole('button', { name: /Setuju dan lanjutkan/i }))
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        ([, init]) => (init?.method ?? 'GET').toUpperCase() === 'POST',
+      )
+      expect(postCall).toBeTruthy()
+    })
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => (init?.method ?? 'GET').toUpperCase() === 'POST',
+    )
+    const body = JSON.parse(String(postCall?.[1]?.body))
+    expect(body.ai_explanation).toBe(true)
+  })
+
+  it('dapat mengaktifkan persetujuan AI dari status tercatat', async () => {
+    const overviewGranted = {
+      ...overviewPending,
+      can_use_health_data: true,
+      latest: {},
+    }
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      return jsonResponse(overviewGranted)
+    })
+    global.fetch = fetchMock as unknown as typeof fetch
+
+    renderPage()
+    await screen.findByText(/Persetujuanmu sudah tercatat/)
+
+    fireEvent.click(screen.getByRole('button', { name: /Aktifkan penjelasan AI/i }))
+
+    await waitFor(() => {
+      const postCall = fetchMock.mock.calls.find(
+        ([, init]) => (init?.method ?? 'GET').toUpperCase() === 'POST',
+      )
+      expect(postCall).toBeTruthy()
+    })
+    const postCall = fetchMock.mock.calls.find(
+      ([, init]) => (init?.method ?? 'GET').toUpperCase() === 'POST',
+    )
+    const body = JSON.parse(String(postCall?.[1]?.body))
+    expect(body.ai_explanation).toBe(true)
+    expect(body.service).toBe(true)
+    expect(body.health_data).toBe(true)
   })
 })

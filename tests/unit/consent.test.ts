@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
+  hasGrantedAiExplanationConsent,
   hasGrantedHealthConsent,
   latestConsentByPurpose,
   type ConsentRecordRow,
@@ -113,6 +114,70 @@ describe('hasGrantedHealthConsent', () => {
       records: [],
     })
     await hasGrantedHealthConsent(client, ownerId)
+    const recordFilters = eqCalls.filter((call) => call.table === 'consent_records')
+    expect(recordFilters).toContainEqual({
+      table: 'consent_records',
+      column: 'user_id',
+      value: ownerId,
+    })
+    expect(recordFilters).toContainEqual({
+      table: 'consent_records',
+      column: 'notice_version',
+      value: 'v1',
+    })
+  })
+})
+
+describe('hasGrantedAiExplanationConsent', () => {
+  it('fail-closed saat tidak ada notis aktif', async () => {
+    const { client } = fakeClient({ notice: null })
+    await expect(
+      hasGrantedAiExplanationConsent(client, ownerId),
+    ).resolves.toBe(false)
+  })
+
+  it('menolak bila purpose ai_explanation belum ada', async () => {
+    const { client } = fakeClient({
+      notice: { version: 'v1' },
+      records: [
+        record('service', 'granted', '2026-12-01T00:00:00Z'),
+        record('health_data', 'granted', '2026-12-01T00:00:00Z'),
+      ],
+    })
+    await expect(
+      hasGrantedAiExplanationConsent(client, ownerId),
+    ).resolves.toBe(false)
+  })
+
+  it('menerima hanya bila ai_explanation granted', async () => {
+    const { client } = fakeClient({
+      notice: { version: 'v1' },
+      records: [record('ai_explanation', 'granted', '2026-12-01T00:00:00Z')],
+    })
+    await expect(
+      hasGrantedAiExplanationConsent(client, ownerId),
+    ).resolves.toBe(true)
+  })
+
+  it('menolak bila ai_explanation terbaru dicabut', async () => {
+    const { client } = fakeClient({
+      notice: { version: 'v1' },
+      records: [
+        record('ai_explanation', 'granted', '2026-12-01T00:00:00Z'),
+        record('ai_explanation', 'withdrawn', '2026-12-03T00:00:00Z'),
+      ],
+    })
+    await expect(
+      hasGrantedAiExplanationConsent(client, ownerId),
+    ).resolves.toBe(false)
+  })
+
+  it('memfilter per user dan versi notis aktif', async () => {
+    const { client, eqCalls } = fakeClient({
+      notice: { version: 'v1' },
+      records: [],
+    })
+    await hasGrantedAiExplanationConsent(client, ownerId)
     const recordFilters = eqCalls.filter((call) => call.table === 'consent_records')
     expect(recordFilters).toContainEqual({
       table: 'consent_records',

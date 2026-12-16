@@ -11,7 +11,12 @@ import {
 } from './_lib/consent'
 import { readJsonObject } from './_lib/validation'
 
-const CONSENT_BODY_KEYS = new Set(['notice_version', 'service', 'health_data'])
+const CONSENT_BODY_KEYS = new Set([
+  'notice_version',
+  'service',
+  'health_data',
+  'ai_explanation',
+])
 
 export interface ConsentHandlerDeps {
   requireUser?: typeof requireUser
@@ -60,6 +65,12 @@ export function createConsentHandlers(deps: ConsentHandlerDeps = {}) {
           'Persetujuan penggunaan layanan dan pemrosesan data kesehatan wajib diberikan',
         )
       }
+      if (
+        body.ai_explanation !== undefined &&
+        typeof body.ai_explanation !== 'boolean'
+      ) {
+        throw new HttpError(400, 'Nilai persetujuan AI tidak valid')
+      }
       if (typeof body.notice_version !== 'string') {
         throw new HttpError(400, 'Versi notis privasi tidak valid')
       }
@@ -77,26 +88,28 @@ export function createConsentHandlers(deps: ConsentHandlerDeps = {}) {
         throw new HttpError(400, 'Lengkapi kelompok usia sebelum memberi persetujuan')
       }
 
-      const rows = [
-        {
-          user_id: userId,
-          notice_version: notice.version,
-          status: 'granted',
-          actor_type: 'self',
-          consent_method: 'digital',
-          purpose: 'service',
-          age_band_at_consent: ageBand,
-        },
-        {
-          user_id: userId,
-          notice_version: notice.version,
-          status: 'granted',
-          actor_type: 'self',
-          consent_method: 'digital',
-          purpose: 'health_data',
-          age_band_at_consent: ageBand,
-        },
+      const baseRow = {
+        user_id: userId,
+        notice_version: notice.version,
+        actor_type: 'self',
+        consent_method: 'digital',
+        age_band_at_consent: ageBand,
+      }
+
+      const rows: Record<string, unknown>[] = [
+        { ...baseRow, status: 'granted', purpose: 'service' },
+        { ...baseRow, status: 'granted', purpose: 'health_data' },
       ]
+
+      // Persetujuan AI bersifat opsional dan terpisah. Bila field dikirim,
+      // catat keputusan pengguna (granted/withdrawn) untuk purpose ai_explanation.
+      if (typeof body.ai_explanation === 'boolean') {
+        rows.push({
+          ...baseRow,
+          status: body.ai_explanation ? 'granted' : 'withdrawn',
+          purpose: 'ai_explanation',
+        })
+      }
 
       const { error } = await client.from('consent_records').insert(rows)
       if (error) throw new HttpError(500, 'Gagal menyimpan persetujuan')

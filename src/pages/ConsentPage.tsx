@@ -36,6 +36,7 @@ export function ConsentPage() {
   const [loadError, setLoadError] = useState('')
   const [serviceChecked, setServiceChecked] = useState(false)
   const [healthChecked, setHealthChecked] = useState(false)
+  const [aiChecked, setAiChecked] = useState(false)
   const [ageBand, setAgeBand] = useState<AgeBand | ''>('')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -76,7 +77,7 @@ export function ConsentPage() {
       if (!overview.age_band && ageBand) {
         await updateAgeBand(token, ageBand)
       }
-      await grantConsent(token, overview.notice.version)
+      await grantConsent(token, overview.notice.version, aiChecked)
       await loadOverview()
       if (nextPath) navigate(nextPath)
     } catch (error) {
@@ -93,6 +94,25 @@ export function ConsentPage() {
   if (loading) return <PageLoading />
 
   const granted = overview?.can_use_health_data === true
+  const aiGranted = overview?.latest?.ai_explanation?.status === 'granted'
+
+  async function handleAiToggle() {
+    if (!overview?.notice) return
+    setSubmitting(true)
+    setSubmitError('')
+    try {
+      await grantConsent(token, overview.notice.version, !aiGranted)
+      await loadOverview()
+    } catch (error) {
+      setSubmitError(
+        error instanceof ConsentApiError
+          ? error.message
+          : 'Gagal memperbarui persetujuan AI',
+      )
+    } finally {
+      setSubmitting(false)
+    }
+  }
 
   return (
     <Container className="py-10 sm:py-12">
@@ -131,6 +151,32 @@ export function ConsentPage() {
               >
                 Mulai skrining
               </Link>
+
+              <div className="mt-2 border-t border-line pt-4">
+                <p className="text-sm leading-relaxed text-muted">
+                  Penjelasan AI (opsional):{' '}
+                  <span className="font-semibold text-ink">
+                    {aiGranted ? 'aktif' : 'nonaktif'}
+                  </span>
+                  . Tanpa persetujuan ini, penjelasan tetap tersedia secara
+                  deterministik.
+                </p>
+                <div className="mt-3">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={submitting}
+                    onClick={() => void handleAiToggle()}
+                  >
+                    {aiGranted ? 'Matikan penjelasan AI' : 'Aktifkan penjelasan AI'}
+                  </Button>
+                </div>
+                {submitError ? (
+                  <p role="alert" className="mt-2 text-sm text-red-700">
+                    {submitError}
+                  </p>
+                ) : null}
+              </div>
             </div>
           ) : !overview?.notice ? (
             <p className="text-sm leading-relaxed text-muted">
@@ -202,6 +248,23 @@ export function ConsentPage() {
                   Saya menyetujui pemrosesan data kesehatan saya (jawaban
                   skrining, hasil, dan catatan TTD) untuk menjalankan fitur
                   SIRANI.
+                </span>
+              </label>
+
+              <label className="flex items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={aiChecked}
+                  onChange={(event) => setAiChecked(event.target.checked)}
+                  className={CHECKBOX_CLASS}
+                />
+                <span className="text-sm leading-relaxed text-ink">
+                  <span className="font-semibold">Opsional.</span> Saya
+                  menyetujui temuan skrining terstruktur (kode temuan, status Hb
+                  bila diisi, langkah lanjutan, kelompok usia) diproses oleh
+                  layanan AI eksternal (TokenHarbor) untuk membuat penjelasan
+                  edukatif. Persetujuan ini terpisah dan tidak wajib untuk
+                  memakai skrining.
                 </span>
               </label>
 

@@ -18,6 +18,8 @@ export type SemanticViolationCode =
   | 'follow_up_changed'
   | 'dose'
   | 'schedule'
+  | 'menstruation_diagnosed'
+  | 'ttd_treatment_claim'
   | 'education_link_not_allowed'
   | 'next_step_not_allowed'
   | 'scary_language'
@@ -115,6 +117,27 @@ const SCHEDULE_PATTERNS = [
 ]
 
 const HB_VALUE_PATTERN = /\b\d+(?:[.,]\d+)?\s*(g\/dl|g\/l)\b/i
+
+// Laporan kuesioner menstruasi tidak boleh dinaikkan menjadi diagnosis atau
+// fakta klinis (mis. menorrhagia/menoragia, perdarahan haid berat).
+const MENSTRUATION_DIAGNOSIS_PATTERNS = [
+  /\b(kamu|anda)\b[^.!?]{0,30}\b(mengalami|menderita|terkena|mengidap|diduga|terbukti|positif)\b[^.!?]{0,20}\b(menoragia|menorrhagia)\b/i,
+  /\b(kamu|anda)\b[^.!?]{0,40}\b(mengalami|menderita|terkena|mengidap|diduga|terbukti|didiagnosis)\b[^.!?]{0,40}\b(perdarahan|pendarahan)\b[^.!?]{0,30}\b(menstruasi|haid|berat|hebat|banyak|berlebihan)\b/i,
+  /\b(kamu|anda)\b[^.!?]{0,40}\b(mengalami|menderita|terkena|mengidap|diduga|terbukti)\b[^.!?]{0,40}\b(menstruasi|haid)\b[^.!?]{0,20}\b(berat|hebat|banyak|berlebihan|panjang)\b/i,
+  /\b(didiagnosis|didiagnosa|mendiagnosis|mendiagnosa|diagnosis|diagnosa)\b[^.!?]{0,30}\b(menoragia|menorrhagia|perdarahan menstruasi|pendarahan menstruasi|perdarahan haid)\b/i,
+  /\b(ini|itu|hal ini)\b[^.!?]{0,20}\b(adalah|merupakan)\b[^.!?]{0,20}\b(menoragia|menorrhagia|perdarahan menstruasi berat)\b/i,
+]
+
+// Konsumsi/checklist TTD tidak boleh dijadikan bukti kesembuhan anemia atau
+// jaminan Hb normal.
+const TTD_TREATMENT_CLAIM_PATTERNS = [
+  /\b(minum|meminum|mengonsumsi|mengkonsumsi|konsumsi|makan)\b[^.!?]{0,40}\bttd\b[^.!?]{0,40}\b(menyembuhkan|menyembuh|sembuh|mengobati|obat|teratasi|menuntaskan)\b/i,
+  /\bttd\b[^.!?]{0,40}\b(menyembuhkan|menyembuh|mengobati|obat)\b[^.!?]{0,30}\b(anemia|kurang darah)\b/i,
+  /\bttd\b[^.!?]{0,40}\b(bukti|membuktikan|terbukti|menandakan|berarti)\b[^.!?]{0,40}\b(sembuh|kesembuhan|penyembuhan|keberhasilan|berhasil|teratasi)\b/i,
+  /\b(checklist|daftar|catatan|riwayat|kepatuhan|rajin)\b[^.!?]{0,40}\bttd\b[^.!?]{0,40}\b(bukti|membuktikan|terbukti|keberhasilan|berhasil)\b/i,
+  /\bttd\b[^.!?]{0,30}\b(hb|hemoglobin)\b[^.!?]{0,30}\b(normal|sembuh|teratasi|membaik|memulihkan)\b/i,
+  /\b(hb|hemoglobin)\b[^.!?]{0,30}\bnormal\b[^.!?]{0,30}\b(karena|berkat|sebab|gara-gara)\b[^.!?]{0,30}\bttd\b/i,
+]
 
 const FINDING_KEYWORDS: Partial<Record<ScreeningFinding, readonly string[]>> = {
   reported_symptom_cluster: ['keluhan', 'gejala', 'lelah', 'pusing'],
@@ -345,6 +368,18 @@ export function validateExplanationSemantics(
     }
     if (SCHEDULE_PATTERNS.some((pattern) => pattern.test(sentence))) {
       violations.add('schedule')
+    }
+    if (
+      MENSTRUATION_DIAGNOSIS_PATTERNS.some((pattern) => pattern.test(sentence)) &&
+      !hasNegation(sentence)
+    ) {
+      violations.add('menstruation_diagnosed')
+    }
+    if (
+      TTD_TREATMENT_CLAIM_PATTERNS.some((pattern) => pattern.test(sentence)) &&
+      !hasNegation(sentence)
+    ) {
+      violations.add('ttd_treatment_claim')
     }
   }
 

@@ -141,10 +141,22 @@ export function PrivacyPage() {
         <section className="mt-10 space-y-3">
           <h2 className="text-xl font-semibold text-ink">Pemrosesan AI</h2>
           <p className="text-sm leading-relaxed text-muted">
-            Saat ini penjelasan hasil dibuat tanpa AI generatif. Bila fitur AI
-            diaktifkan, server hanya mengirim temuan yang sudah terlabel,
-            status Hb (jika diisi), langkah lanjutan, dan kelompok usia. Nama,
-            email, ID pengguna, dan jawaban mentah tidak masuk ke payload AI.
+            Penjelasan hasil skrining saat ini dibuat secara deterministik oleh
+            aturan server, tanpa AI generatif. Jika kamu memberi persetujuan AI
+            yang bersifat opsional, dan fitur AI diaktifkan oleh pengelola,
+            temuan skrining terstruktur yang sudah terlabel akan dikirim ke
+            penyedia layanan AI eksternal (TokenHarbor) untuk disusun menjadi
+            penjelasan edukatif. Data yang dikirim: kode dan deskripsi temuan,
+            status Hb (hanya bila kamu mengisinya), arah tindak lanjut, dan
+            kelompok usia. Nama, email, ID pengguna, dan jawaban mentah
+            kuesioner tidak dikirim.
+          </p>
+          <p className="text-sm leading-relaxed text-muted">
+            Lokasi pemrosesan penyedia, masa retensi di sisi penyedia, dan
+            jaminan kontraktual penyedia belum diverifikasi dan akan
+            dilengkapi sebelum fitur diaktifkan. Persetujuan AI dapat ditarik
+            kapan saja; setelah ditarik, penjelasan kembali dibuat secara
+            deterministik.
           </p>
         </section>
 

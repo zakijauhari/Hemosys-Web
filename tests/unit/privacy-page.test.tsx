@@ -32,7 +32,8 @@ describe('PrivacyPage', () => {
       </MemoryRouter>,
     )
     expect(screen.getAllByText(/persetujuan wali/i).length).toBeGreaterThan(0)
-    expect(screen.getByText(/temuan yang sudah terlabel/i)).toBeTruthy()
+    expect(screen.getByText(/sudah terlabel/i)).toBeTruthy()
+    expect(screen.getByText(/TokenHarbor/)).toBeTruthy()
     expect(screen.getByText(/Bukan klaim kepatuhan/i)).toBeTruthy()
   })
 })

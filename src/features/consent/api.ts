@@ -31,6 +31,7 @@ export interface ConsentOverview {
   notice: ConsentNotice | null
   age_band: string | null
   consents: ConsentRecord[]
+  latest?: Record<string, ConsentRecord>
   can_use_health_data: boolean
   guardian_required: boolean
   guardian_consent_status: 'not_required' | 'not_available'
@@ -82,6 +83,7 @@ export function getConsentOverview(token: string): Promise<ConsentOverview> {
 export function grantConsent(
   token: string,
   noticeVersion: string,
+  aiExplanation = false,
 ): Promise<ConsentOverview> {
   return request<ConsentOverview>('/api/account/consent', token, {
     method: 'POST',
@@ -90,6 +92,7 @@ export function grantConsent(
       notice_version: noticeVersion,
       service: true,
       health_data: true,
+      ai_explanation: aiExplanation,
     }),
   })
 }

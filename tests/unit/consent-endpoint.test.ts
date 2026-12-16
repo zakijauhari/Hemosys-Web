@@ -52,7 +52,7 @@ function fakeClient(options: {
       for (const row of list) {
         records.push({
           ...row,
-          status: 'granted',
+          status: (row.status as string) ?? 'granted',
           decided_at: '2026-12-05T00:00:00Z',
         })
       }
@@ -188,6 +188,75 @@ describe('POST /api/account/consent', () => {
         notice_version: notice.version,
         service: true,
         health_data: true,
+      }),
+    })
+    expect(response.status).toBe(400)
+    expect(inserted).toHaveLength(0)
+  })
+
+  it('mencatat persetujuan AI opsional bila diminta, tanpa memblokir skrining', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+        ai_explanation: true,
+      }),
+    })
+    expect(response.status).toBe(200)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body.can_use_health_data).toBe(true)
+    expect(inserted.map((row) => `${row.purpose}:${row.status}`)).toEqual([
+      'service:granted',
+      'health_data:granted',
+      'ai_explanation:granted',
+    ])
+  })
+
+  it('tidak mencatat purpose AI bila field tidak dikirim', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+      }),
+    })
+    expect(response.status).toBe(200)
+    expect(inserted.map((row) => row.purpose)).toEqual([
+      'service',
+      'health_data',
+    ])
+  })
+
+  it('mencatat penarikan persetujuan AI sebagai withdrawn', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+        ai_explanation: false,
+      }),
+    })
+    expect(response.status).toBe(200)
+    const aiRow = inserted.find((row) => row.purpose === 'ai_explanation')
+    expect(aiRow?.status).toBe('withdrawn')
+  })
+
+  it('menolak nilai ai_explanation yang bukan boolean', async () => {
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(onRequestPost, {
+      method: 'POST',
+      body: JSON.stringify({
+        notice_version: notice.version,
+        service: true,
+        health_data: true,
+        ai_explanation: 'ya',
       }),
     })
     expect(response.status).toBe(400)

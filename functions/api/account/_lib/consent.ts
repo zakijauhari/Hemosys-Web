@@ -3,6 +3,7 @@ import {
   REQUIRED_CONSENT_PURPOSES,
   type ConsentPurpose,
 } from '../../../../src/features/privacy/constants'
+import { AI_EXPLANATION_CONSENT_PURPOSE } from '../../ai/_lib/privacy-gate'
 import { HttpError } from '../../admin/_lib/authorize'
 
 export const CONSENT_RECORD_COLUMNS =
@@ -132,4 +133,20 @@ export async function hasGrantedHealthConsent(
   return REQUIRED_CONSENT_PURPOSES.every(
     (purpose) => latest[purpose]?.status === 'granted',
   )
+}
+
+// Gate AI Explanation: purpose `ai_explanation` harus granted pada versi notis
+// aktif milik pengguna. Fail-closed: notis tidak tersedia -> false; error DB
+// dilempar (pemanggil wajib menangkap dan menolak). BELUM diaktifkan: purpose
+// ini tidak diminta saat onboarding sampai keputusan client/legal tersedia.
+export async function hasGrantedAiExplanationConsent(
+  client: SupabaseClient,
+  userId: string,
+): Promise<boolean> {
+  const notice = await getActiveNotice(client)
+  if (!notice) return false
+
+  const rows = await getConsentRows(client, userId, notice.version)
+  const latest = latestConsentByPurpose(rows)
+  return latest[AI_EXPLANATION_CONSENT_PURPOSE]?.status === 'granted'
 }

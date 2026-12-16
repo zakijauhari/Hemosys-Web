@@ -8,6 +8,8 @@ import {
   createExplanationOrchestrator,
   type OrchestrationResult,
 } from '../../ai/_lib/orchestrator'
+import { createPrivacyGate } from '../../ai/_lib/privacy-gate'
+import { hasGrantedAiExplanationConsent } from '../../account/_lib/consent'
 import { HttpError } from '../../admin/_lib/authorize'
 import { errorResponse, json } from '../../admin/_lib/guard'
 import type { Env } from '../../admin/_lib/types'
@@ -21,6 +23,7 @@ const SESSION_COLUMNS = 'id, user_id, status'
 export interface ExplanationHandlerDeps {
   requireUser?: typeof requireUser
   privacyGate?: () => boolean
+  checkAiConsent?: typeof hasGrantedAiExplanationConsent
   createOrchestrator?: typeof createExplanationOrchestrator
 }
 
@@ -60,7 +63,7 @@ export function createExplanationHandler(
   const requireUserFn = deps.requireUser ?? requireUser
   const createOrchestratorFn =
     deps.createOrchestrator ?? createExplanationOrchestrator
-  const privacyGate = deps.privacyGate ?? (() => false)
+  const checkAiConsentFn = deps.checkAiConsent ?? hasGrantedAiExplanationConsent
 
   return async (context) => {
     try {
@@ -114,6 +117,19 @@ export function createExplanationHandler(
             finishReason: metadata.finish_reason,
           })
         },
+      }
+
+      // Gate memakai identitas hasil autentikasi (userId), bukan body request.
+      // Consent dibaca sekali; kegagalan/DB error => tetap menolak.
+      let privacyGate = deps.privacyGate
+      if (!privacyGate) {
+        let granted = false
+        try {
+          granted = (await checkAiConsentFn(client, userId)) === true
+        } catch {
+          granted = false
+        }
+        privacyGate = createPrivacyGate({ hasConsent: () => granted })
       }
 
       try {

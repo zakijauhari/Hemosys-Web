@@ -248,6 +248,186 @@ describe('POST /api/screenings/:id/explanation', () => {
     expect(captured.gate?.()).toBe(false)
   })
 
+  it('menolak provider bila consent ai_explanation tidak ada', async () => {
+    const client = clientFor(
+      { id: sessionId, user_id: ownerId, status: 'submitted' },
+      resultRow,
+    )
+    const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+    const providerExplain = vi.fn(async () => {
+      throw new Error('provider tidak boleh dipanggil')
+    })
+    const captured: { gate?: () => boolean } = {}
+    const deterministic = buildDeterministicExplanation(result)
+    const createOrchestrator = vi.fn((_env, options) => {
+      captured.gate = options?.privacyGate
+      return {
+        config: { enabled: true },
+        explain: async () => {
+          if (options?.privacyGate && !options.privacyGate()) {
+            return {
+              source: 'deterministic' as const,
+              output: deterministic,
+              metadata: {
+                explanation_source: 'deterministic' as const,
+                provider: null,
+                requested_model: null,
+                returned_model: null,
+                prompt_version: 'test',
+                status: 'privacy_blocked' as const,
+                response_time_ms: 0,
+                finish_reason: null,
+                fallback_reason: 'privacy_blocked',
+              },
+              attempts: [],
+            }
+          }
+          return providerExplain()
+        },
+      }
+    }) as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator
+
+    const handler = createExplanationHandler({
+      requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator,
+      checkAiConsent: async () => false,
+    })
+    const response = await invoke(handler)
+    expect(response.status).toBe(200)
+    expect(captured.gate?.()).toBe(false)
+    expect(providerExplain).not.toHaveBeenCalled()
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('deterministic')
+  })
+
+  it('memeriksa consent dengan identitas hasil autentikasi', async () => {
+    const client = clientFor(
+      { id: sessionId, user_id: ownerId, status: 'submitted' },
+      resultRow,
+    )
+    const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+    const checkAiConsent = vi.fn(async () => false)
+    const createOrchestrator = vi.fn(() => ({
+      config: { enabled: false },
+      explain: async () => {
+        throw new Error('provider harus tidak dipanggil')
+      },
+    })) as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator
+
+    const handler = createExplanationHandler({
+      requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator,
+      checkAiConsent: checkAiConsent as unknown as typeof import('../../functions/api/account/_lib/consent').hasGrantedAiExplanationConsent,
+    })
+    await invoke(handler)
+    expect(checkAiConsent).toHaveBeenCalledWith(client, ownerId)
+  })
+
+  it('menolak provider bila pemeriksaan consent gagal (DB error)', async () => {
+    const client = clientFor(
+      { id: sessionId, user_id: ownerId, status: 'submitted' },
+      resultRow,
+    )
+    const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+    const providerExplain = vi.fn(async () => {
+      throw new Error('provider tidak boleh dipanggil')
+    })
+    const captured: { gate?: () => boolean } = {}
+    const deterministic = buildDeterministicExplanation(result)
+    const createOrchestrator = vi.fn((_env, options) => {
+      captured.gate = options?.privacyGate
+      return {
+        config: { enabled: true },
+        explain: async () => {
+          if (options?.privacyGate && !options.privacyGate()) {
+            return {
+              source: 'deterministic' as const,
+              output: deterministic,
+              metadata: {
+                explanation_source: 'deterministic' as const,
+                provider: null,
+                requested_model: null,
+                returned_model: null,
+                prompt_version: 'test',
+                status: 'privacy_blocked' as const,
+                response_time_ms: 0,
+                finish_reason: null,
+                fallback_reason: 'privacy_blocked',
+              },
+              attempts: [],
+            }
+          }
+          return providerExplain()
+        },
+      }
+    }) as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator
+
+    const handler = createExplanationHandler({
+      requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator,
+      checkAiConsent: async () => {
+        throw new Error('database tidak tersedia')
+      },
+    })
+    const response = await invoke(handler)
+    expect(response.status).toBe(200)
+    expect(captured.gate?.()).toBe(false)
+    expect(providerExplain).not.toHaveBeenCalled()
+  })
+
+  it('mengizinkan AI bila consent ai_explanation granted', async () => {
+    const client = clientFor(
+      { id: sessionId, user_id: ownerId, status: 'submitted' },
+      resultRow,
+    )
+    const requireUser = vi.fn(async () => ({ client, userId: ownerId }))
+    const aiOutput = {
+      summary: 'Ringkasan aman tanpa diagnosis.',
+      findings_explained: [
+        {
+          finding_code: 'reported_frequent_fatigue',
+          explanation: 'Kamu melaporkan lelah. Ini tidak memastikan diagnosis.',
+        },
+      ],
+      education_links: [],
+      next_steps: [],
+      disclaimer: REQUIRED_DISCLAIMER,
+    }
+    const explain = vi.fn(async () => ({
+      source: 'ai' as const,
+      output: aiOutput,
+      metadata: {
+        explanation_source: 'ai' as const,
+        provider: 'tokenharbor',
+        requested_model: 'deepseek-v4.1-flash:free',
+        returned_model: 'deepseek-v4.1-flash',
+        prompt_version: 'test',
+        status: 'success' as const,
+        response_time_ms: 1,
+        finish_reason: 'stop',
+        fallback_reason: null,
+      },
+      attempts: [],
+    }))
+    const captured: { gate?: () => boolean } = {}
+    const createOrchestrator = vi.fn((_env, options) => {
+      captured.gate = options?.privacyGate
+      return { config: { enabled: true }, explain }
+    }) as unknown as typeof import('../../functions/api/ai/_lib/orchestrator').createExplanationOrchestrator
+
+    const handler = createExplanationHandler({
+      requireUser: requireUser as unknown as typeof import('../../functions/api/account/_lib/auth').requireUser,
+      createOrchestrator,
+      checkAiConsent: async () => true,
+    })
+    const response = await invoke(handler)
+    expect(response.status).toBe(200)
+    expect(captured.gate?.()).toBe(true)
+    expect(explain).toHaveBeenCalledTimes(1)
+    const body = (await response.json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('ai')
+  })
+
   it('respons tidak membocorkan metadata provider', async () => {
     const { handler } = handlerFor({})
     const response = await invoke(handler)
