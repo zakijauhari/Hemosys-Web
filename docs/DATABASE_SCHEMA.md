@@ -130,6 +130,10 @@ Constraint unik `(session_id, question_number, sub_field)`. Validasi rentang dan
 
 Jangan menyimpan label diagnosis atau skor tak tervalidasi.
 
+Catatan Stage 6.4.1: kolom di atas berasal dari rancangan awal dan **belum**
+dapat menyimpan kontrak hasil Stage 6.3.3 secara utuh. Rencana penambahan kolom
+`result`/`contract_version` dan RPC atomik ada di §6 (belum diterapkan).
+
 ### `screening_explanations`
 | Kolom | Tipe | Catatan |
 |---|---|---|
@@ -209,3 +213,61 @@ auth.users 1---N ttd_logs
 Tetapkan kebijakan retensi bersama pemilik program dan penanggung jawab privasi. Dukung permintaan akses/koreksi/penghapusan sesuai kewajiban yang berlaku. Backup dan log juga harus masuk pertimbangan retensi.
 
 Permintaan penghapusan akun sudah diimplementasikan (tabel `account_deletion_requests`, alur backend, eksekusi manual oleh super_admin). **Tidak ada penghapusan otomatis/cron dan belum ada masa retensi final**; opsi retensi/backup ada di `docs/PENDING_DECISIONS.md`. Backup/PITR tetap menyimpan salinan sampai masa simpan provider berakhir — harus dijelaskan saat kebijakan retensi disahkan.
+
+## 6. Rencana Integrasi Hasil Rule Engine (Stage 6.4.1 — belum diterapkan)
+
+Ringkasan arsitektur ada di `docs/SYSTEM_DESIGN.md` §10. Bagian ini hanya
+mencatat perubahan skema yang **diusulkan**; tidak ada migration yang dibuat.
+
+### 6.1 Kesenjangan skema aktual
+
+`screening_results` aktual hanya punya:
+
+- `engine_version text not null`
+- `findings jsonb not null default '[]'` (array)
+- `hb_assessment jsonb not null default '{"status":"not_assessed"}'` (object)
+- `follow_up jsonb not null default '[]'` (array)
+- `session_id uuid unique`, `created_at`
+
+Kontrak Stage 6.3.3 membutuhkan `scope_status`, `data_status`,
+`screening_summary`, `hb_assessment` (string enum), `pregnancy_status`,
+`findings` (daftar kode), `consistency_warnings`, `follow_up` (string enum).
+`hb_assessment` dan `follow_up` yang ada bertipe berbeda.
+
+### 6.2 Usulan additive (migration berikutnya)
+
+- Tambah `screening_results.result jsonb not null` + constraint
+  `jsonb_typeof(result) = 'object'`: menyimpan exact `ScreeningResult`.
+- Tambah `screening_results.contract_version text not null`: versi kontrak
+  (mis. `6.3.3`) untuk membaca hasil historis.
+- Pertahankan kolom legacy (`findings`, `hb_assessment`, `follow_up`) agar
+  migration additive dan kompatibel; backend/admin membaca `result` sebagai
+  sumber utama.
+- Isi `screening_sessions.ruleset_version` dengan versi ruleset final, bukan
+  `0.0-pending`; `screening_results.engine_version` diisi versi engine.
+- Index tidak berubah; `session_id unique` sudah menjamin satu hasil per sesi.
+
+### 6.3 RPC atomik
+
+- RPC baru (atau versi baru) `security definer` menyimpan sesi + jawaban +
+  `screening_results` dalam satu transaksi.
+- Idempotensi tetap `(user_id, client_request_id)`; `screening_results.session_id`
+  unique mencegah duplikasi hasil.
+- EXECUTE hanya `service_role`; `anon`/`authenticated` ditolak.
+- `service_role` **tidak** mendapat INSERT/UPDATE langsung pada
+  `screening_results`; penulisan hanya lewat RPC.
+- RPC lama dipertahankan untuk kompatibilitas; endpoint beralih ke RPC baru.
+
+### 6.4 Sesi lama
+
+Sesi Stage 4.4 tidak punya `screening_results`. Rencana: biarkan `result` tidak
+ada/`null`, tampilkan fallback di UI, dan **jangan** backfill otomatis tanpa
+keputusan produk/klinis.
+
+### 6.5 Verifikasi yang dibutuhkan
+
+- `supabase/tests/rls_checks.sql`: signature/grant RPC baru, hasil tersimpan
+  atomik, retry tidak menduplikasi hasil, hasil tidak terlihat pengguna lain,
+  klien tidak dapat menulis hasil.
+- `scripts/check-rls.mjs` tetap menjalankan seluruh migrasi dari database kosong.
+- `scripts/mock-supabase.mjs` perlu meniru RPC/kolom baru untuk runtime test.

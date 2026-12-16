@@ -124,3 +124,20 @@ tiruan) dan Vitest (mock `SupabaseClient`). Auth nyata, JWT, PostgREST/grant,
 Auth Admin API, dan perilaku reautentikasi **belum diuji** di Supabase.
 Checklist ada di `docs/DATABASE_SETUP.md` §9 dan evaluasi local stack di
 `docs/ENVIRONMENTS.md`.
+
+## 7. Integrasi rule engine ke screening_results — BELUM
+
+Rencana teknis ada di `docs/SYSTEM_DESIGN.md` §10 dan `docs/DATABASE_SCHEMA.md`
+§6. Belum ada migration, endpoint, atau UI yang diubah. Keputusan yang masih
+terbuka:
+
+| Topik | Opsi | Dampak |
+|---|---|---|
+| Versi engine/ruleset | Nama bebas vs semver terkontrol | Harus menggantikan `RULESET_VERSION_PENDING`; audit historis |
+| Penyimpanan hasil | `result jsonb` tunggal vs kolom terpisah | JSONB diusulkan; perlu disetujui |
+| Sesi lama tanpa hasil | Legacy display vs backfill | Backfill berisiko mengubah konteks klinis lama |
+| Respons list riwayat | Ringan (`has_result`) vs membawa hasil penuh | Ukuran payload vs kemudahan badge |
+| Retry setelah engine berubah | First-write-wins vs recompute | Idempotensi vs hasil terbaru |
+| Pembacaan admin | Backend audited vs policy RLS baru | Least privilege; policy admin baru dihindari |
+
+Tidak ada keputusan klinis baru. Integrasi tetap `PENDING_CLINICAL_REVIEW`.

@@ -1,7 +1,26 @@
 # HEMOSYS — Screening Rules Specification
 
-**Versi:** 1.0-draft — belum disetujui secara klinis  
+**Versi:** 1.3-draft (Stage 6.3.3 — safety and contract hardening) — belum
+disetujui secara klinis  
 **Instrumen:** Kuesioner SIRANI, 20 pertanyaan, sumber `kuesioner sirani 1.docx`.
+
+> Catatan Stage 6.2.2: kategori pada `SCREENING_RULES_SPECIFICATION.md` adalah
+> usulan, bukan keputusan final. Field legacy `clinicalCategory` dipertahankan
+> `null`; Stage 6.3.1 tidak memakai kategori tunggal.
+>
+> Catatan Stage 6.3.1: model keluaran worksheet §14 dipakai sebagai status
+> struktural non-diagnostik (`scope_status`, `data_status`,
+> `screening_summary`, `hb_assessment`, `pregnancy_status`, `findings`,
+> `consistency_warnings`, `follow_up`). Dokumen ini tetap non-scoring: tidak
+> memakai `needs_attention`, `hb_test_recommended`, `urgent_evaluation`,
+> `test_hb`, `urgent`, atau kategori klinis. Seluruh 34 status klinis
+> `PENDING_CLINICAL_REVIEW`.
+>
+> Catatan Stage 6.3.3: `out_of_scope` memakai
+> `not_assessed`/`not_applicable`; validasi Hb teknis dipisahkan dari
+> interpretasi klinis tanpa batas atas universal; nilai tiga digit g/dL seperti
+> `120 g/dL` dikarantina sebagai kemungkinan salah satuan; follow-up Hb valid
+> tidak dihapus oleh `data_status=insufficient`.
 
 ## 1. Prinsip Wajib
 
@@ -78,7 +97,7 @@ Kode internal berikut adalah representasi teknis opsi sumber, bukan perubahan re
 Aturan di bawah hanya mengidentifikasi jawaban yang perlu ditampilkan sebagai temuan deskriptif. Aturan ini **belum menetapkan tingkat risiko klinis** dan harus ditinjau tenaga medis.
 
 ### 4.1 Validasi dan kelengkapan
-- Q1: validasi angka usia berdasarkan rentang yang disetujui pengelola/tenaga medis; jangan mengarang batas klinis.
+- Q1: cakupan produk 12–15 tahun inklusif; di luar itu `scope_status=out_of_scope` dan tidak ada interpretasi cutoff (A-01/A-02).
 - Q3: bila Q2=`not_yet`, Q3 harus `not_yet`; bila Q2=`yes`, Q3 dapat berisi usia menarche.
 - Q14 dan Q15: bila Q2=`not_yet`, nilai yang sesuai adalah `not_yet`; jangan menilai menstruasi tidak teratur/berdarah banyak.
 - Q16=`no` atau `unknown` tidak boleh dipaksa menjadi Q17=`never_taken`. Q17 memiliki opsi `never_received` yang harus dipertahankan.
@@ -97,32 +116,45 @@ Aturan di bawah hanya mengidentifikasi jawaban yang perlu ditampilkan sebagai te
 
 ### 4.3 Pola makan/minum
 - Q8=`1_2_weekly` atau `rarely_never` → `lower_reported_animal_protein_frequency`.
-- Q9/Q10 dapat ditampilkan sebagai frekuensi konsumsi sayur/buah, tetapi tidak boleh disamakan dengan defisiensi zat besi.
-- Q11=`often` → `reported_frequent_skipping_main_meals`.
-- Q12=`yes` → `reported_excessive_diet_restriction`.
+- Q9 atau Q10 `1–2 kali`/`Jarang` → `lower_reported_vegetable_or_fruit_frequency`; frekuensi tidak boleh disamakan dengan defisiensi zat besi.
+- Q11=`often` atau Q12=`yes` → `reported_dietary_risk_pattern`.
 - Q13=`often` → `reported_frequent_tea_coffee_near_meals`.
 - Q8–Q13 adalah pola kebiasaan yang dilaporkan; jangan menyimpulkan asupan zat besi aktual tanpa data komposisi/porsi.
 
 ### 4.4 Menstruasi dan TTD
+- Q2=`not_yet`: Q14/Q15 tidak ditafsirkan; simpan `not_yet` sebagai konteks.
 - Q14=`no` → `reported_irregular_menstruation`.
 - Q14=`unknown` → simpan sebagai tidak diketahui, bukan flag negatif/positif.
 - Q15=`yes` → `reported_heavier_or_longer_menstruation`; jangan memberi label klinis perdarahan menstruasi berat tanpa instrumen/ambang tervalidasi.
 - Q15=`unknown` → tidak diketahui.
 - Q16=`no` → `reported_never_received_ttd`.
 - Q16=`unknown` → tidak diketahui.
-- Q17=`sometimes` → `reported_inconsistent_ttd_adherence`.
-- Q17=`never_taken` → `reported_ttd_not_taken`.
-- Q17=`never_received` → `reported_ttd_never_received`.
+- Q17=`sometimes`/`never_taken` → `reported_ttd_adherence_gap`.
+- Q17=`never_received` → simpan sebagai konteks; tidak membuat finding baru
+  `reported_ttd_never_received`.
 - Periksa konsistensi Q16/Q17, tetapi jangan mengubah jawaban asli. Jika Q16=`yes` dan Q17=`never_received`, minta konfirmasi atau tandai inkonsistensi; jangan diam-diam menimpa.
 - Q16=`no` dan Q17=`routine`/`sometimes`/`never_taken` juga inkonsisten dan perlu klarifikasi.
 
 ### 4.5 Hb
-- Q18=`yes` dan Q19 memiliki nilai valid serta tanggal opsional → tandai `hb_result_reported`; nilai Hb diproses oleh modul terpisah.
-- Q18=`no` → `hb_test_not_reported`.
-- Q18=`unknown` atau Q19 kosong → `hb_status_unknown`.
-- Jangan menampilkan “normal” ketika hasil tidak tersedia.
-- Ambang interpretasi Hb harus ditentukan berdasarkan pedoman resmi terkini dan faktor relevan, kemudian disetujui tenaga medis. Jangan hard-code cutoff berdasarkan asumsi usia saja.
+- Q18=`yes` dan Q19 valid → hitung `hb_assessment` (`at_or_above_reference` atau `below_reference_*`); tanggal opsional hanya konteks historis.
+- Q18=`no` atau Q19 kosong → `hb_assessment=not_available`.
+- Q18=`unknown`/`no` dengan Q19 terisi → `hb_assessment=unverified` + warning kontradiksi.
+- Q19 ada tetapi non-numerik, non-finite, non-positif, atau dicurigai salah satuan → `hb_assessment=invalid`.
+- Tidak ada batas atas Hb klinis universal. Nilai tiga digit g/dL (≥100, termasuk `120 g/dL`) dianggap kemungkinan input g/L dan dikarantina; nilai mentah tidak diubah.
+- Jangan menampilkan “normal” ketika hasil tidak tersedia/tidak valid/tidak terkonfirmasi.
+- Ambang interpretasi Hb mengikuti pedoman resmi yang tercatat di `CLINICAL_EVIDENCE_BASE.md`; jangan menambah cutoff dari asumsi usia/kehamilan.
 - Nilai Hb yang rendah terhadap referensi yang telah disetujui harus dijelaskan sebagai hasil di bawah ambang rujukan dan diarahkan untuk evaluasi tenaga kesehatan, bukan diagnosis oleh HEMOSYS.
+- Cutoff WHO 2024 `<120 g/L` hanya untuk perempuan nonpregnant usia 12–14/15;
+  kehamilan selalu `not_assessed` dan tidak boleh diasumsikan.
+- Hb `not_available`, `invalid`, atau `unverified` tidak pernah ditampilkan
+  sebagai normal; jangan membuat anjuran tes ulang otomatis.
+- Tidak ada klasifikasi `urgent`/`emergency`; Hb severe `<80 g/L` tetap temuan
+  deskriptif dengan anjuran asesmen klinis, bukan kegawatdaruratan otomatis.
+- `data_status=insufficient` tidak menghapus Hb valid atau follow-up Hb. Data
+  kuesioner dan Hb adalah dimensi terpisah.
+- Kode warning kanonis: `menstruation_consistency_warning`,
+  `ttd_consistency_warning`, `hb_consistency_warning`; warning tidak mengubah
+  jawaban asli dan bukan diagnosis.
 
 ### 4.6 Antropometri
 - Q20 hanya disimpan sebagai data pengukuran petugas.
@@ -136,9 +168,14 @@ Contoh kontrak konseptual:
 ```json
 {
   "questionnaire": "SIRANI",
-  "questionnaireVersion": "1.0",
-  "rulesetVersion": "0.1-draft",
+  "questionnaireVersion": "1.1",
+  "rulesetVersion": "0.2-draft",
   "screeningNature": "initial_risk_factor_screening_not_diagnosis",
+  "scope_status": "in_scope",
+  "data_status": "ready",
+  "screening_summary": "findings_reported",
+  "hb_assessment": "not_available",
+  "pregnancy_status": "not_assessed",
   "findings": [
     {
       "code": "reported_frequent_fatigue",
@@ -147,16 +184,21 @@ Contoh kontrak konseptual:
       "description": "Responden melaporkan sering merasa cepat lelah."
     }
   ],
-  "unknowns": ["hb_result"],
-  "consistencyWarnings": [],
-  "hbAssessment": {
-    "status": "not_assessed"
-  },
+  "consistency_warnings": [],
+  "follow_up": "discuss_with_health_worker",
   "clinicalCategory": null
 }
 ```
 
-`clinicalCategory` tetap `null` sampai skema kategori disetujui secara klinis. Output tidak boleh menyatakan diagnosis.
+Field legacy `clinicalCategory` dipertahankan `null` untuk kompatibilitas; ia
+bukan bagian model keputusan Stage 6.3.1. Output tidak boleh menyatakan
+diagnosis. `out_of_scope` memakai `data_status=not_assessed`,
+`screening_summary=not_applicable`, `hb_assessment=not_assessed`, dan
+`follow_up=not_applicable`; tidak menghasilkan temuan klinis.
+`data_status=insufficient` tidak menghasilkan kesimpulan kesehatan, tetapi tidak
+menghapus `hb_assessment` valid atau follow-up Hb yang dipicu. Field legacy
+`needs_attention`, `hb_test_recommended`, `urgent_evaluation`, `test_hb`, dan
+`urgent` tidak dipakai.
 
 ## 6. Rekomendasi dan Tindak Lanjut
 
@@ -191,7 +233,7 @@ Output harus JSON sesuai schema, divalidasi server, dan bila invalid dibuang. Ru
 5. Q2=`not_yet` → Q14/Q15 tidak ditafsirkan sebagai menstruasi tidak teratur/berat.
 6. Q16=`unknown` → tidak dianggap tidak pernah menerima TTD.
 7. Q16/Q17 inkonsisten → warning, jawaban asli tidak ditimpa.
-8. Q18=`no` atau Q19 kosong → Hb tidak diketahui/tidak diperiksa, bukan normal.
+8. Q18=`no` atau Q19 kosong → `hb_assessment=not_available`, bukan normal.
 9. Hb invalid/negatif/non-numeric → validasi gagal.
 10. Q20 kosong → submit tetap dapat dilakukan.
 11. TokenHarbor gagal → hasil rule engine tetap tersedia.
@@ -208,3 +250,5 @@ Output harus JSON sesuai schema, divalidasi server, dan bila invalid dibuang. Ru
 - Konten TTD dan jadwal program.
 - Pemeriksaan validitas rentang usia, menarche, Hb, tanggal, dan antropometri.
 - Uji coba keterpahaman pada sasaran usia dengan persetujuan yang sesuai.
+- Persetujuan manusia tertulis; rekomendasi telaah AI dan status
+  `ACCEPT_WITH_LIMITS`/`REVISE`/`REJECT`/`DEFER` tidak menggantikannya.

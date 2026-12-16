@@ -126,7 +126,7 @@ Variables/Secrets, bukan `VITE_*`, source, atau Git.
 ### 9.5 Yang masih diperlukan
 - Persetujuan klinis flag, kategori (jika ada), ambang/wording Hb, dan katalog
   tindak lanjut/edukasi.
-- Implementasi rule engine + `screening_results` sebelum AI explanation.
+- Integrasi rule engine domain (Stage 6.3.2/6.3.3) ke `screening_results`, API, dan UI sebelum AI explanation.
 - Kontrak TokenHarbor resmi (endpoint, model, auth header, format, timeout,
   rate limit, retensi) sebelum adapter HTTP dan endpoint AI.
 - Evaluasi semantik output (diagnosis/dosis/kategori) setelah wording approved.

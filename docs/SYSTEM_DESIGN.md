@@ -227,3 +227,145 @@ Endpoint final wajib menggunakan autentikasi, validasi skema, otorisasi, dan rat
 - Migrasi database terkontrol.
 - Verifikasi paket gratis dan batas layanan sebelum rilis.
 - Domain gratis subdomain provider dapat digunakan untuk tahap awal; domain kustom opsional.
+
+## 10. Rencana Integrasi Rule Engine (Stage 6.4.1 — desain, belum diterapkan)
+
+Status: desain arsitektur. Rule engine Stage 6.3.3
+(`src/features/screening/rule-engine.ts`) sudah ada dan lulus unit test, tetapi
+belum dipanggil backend, belum disimpan, dan belum ditampilkan. Tidak ada kode,
+migration, endpoint, atau RLS yang diubah pada Stage 6.4.1.
+
+### 10.1 Alur target
+
+1. Responden terautentikasi mengisi kuesioner di `/screening` (state lokal).
+2. Frontend mengirim **hanya** jawaban asli melalui `POST /api/screenings`.
+3. Backend `requireUser` memverifikasi token; `user_id` diambil dari token, bukan
+   body. `client_request_id` divalidasi UUID.
+4. Backend menjalankan `validateSubmission` (kontrak yang sama dengan frontend).
+5. Backend mengubah submission menjadi bentuk `QuestionnaireAnswers` internal
+   (adapter dari baris jawaban) lalu memanggil `evaluateScreening` **server-side**.
+6. Backend memvalidasi ulang hasil terhadap kontrak Stage 6.3.3 (runtime guard),
+   lalu memanggil satu RPC atomik yang menyimpan sesi + jawaban + hasil.
+7. Backend mengembalikan respons aman: sesi + `result` exact contract (atau
+   `null` untuk sesi lama).
+8. Frontend menampilkan ringkasan/finding/follow-up dari `result`, bukan
+   menghitung sendiri.
+9. Riwayat/detail membaca hasil yang sama dari `GET /api/screenings` dan
+   `GET /api/screenings/:id`.
+
+Hasil dari frontend tidak pernah diterima, tidak dipakai, dan tidak disimpan.
+`POST /api/screenings` harus menolak/mengabaikan field `result`/`screening_result`
+dari klien.
+
+### 10.2 Kontrak persistensi
+
+Kontrak hasil mengikuti discriminated union Stage 6.3.3:
+`InScopeScreeningResult` dan `OutOfScopeScreeningResult` (scope_status,
+data_status, screening_summary, hb_assessment, pregnancy_status, findings,
+consistency_warnings, follow_up). Tidak ada diagnosis, skor, kategori tunggal,
+emergency, atau dosis.
+
+`screening_results` aktual (migrasi 0001) belum cukup:
+
+- `findings jsonb` array, `hb_assessment jsonb` object, `follow_up jsonb` array,
+  sedangkan kontrak memakai `findings` daftar kode, `hb_assessment` string enum,
+  dan `follow_up` string enum.
+- Belum ada `scope_status`, `data_status`, `screening_summary`,
+  `pregnancy_status`, `consistency_warnings`.
+- Hanya ada `engine_version`; `ruleset_version` ada di `screening_sessions`.
+
+Usulan additive (belum dibuat): tambah `result jsonb not null` (object) dan
+`contract_version text` pada `screening_results`, pertahankan kolom legacy untuk
+kompatibilitas, dan isi `screening_sessions.ruleset_version` dengan versi ruleset
+final (bukan `0.0-pending`). `result` menyimpan exact contract; `engine_version` +
+`contract_version` + `ruleset_version` menjaga hasil historis tetap dapat dibaca
+setelah engine berubah. Lihat `docs/DATABASE_SCHEMA.md` §6.
+
+### 10.3 Atomicity dan idempotensi
+
+- Buat RPC baru (mis. `public.submit_screening_with_result` /
+  `private.submit_screening_with_result`) `security definer`, grant EXECUTE hanya
+  `service_role`. Body menyimpan sesi `submitted`, jawaban, dan
+  `screening_results.result` dalam **satu transaksi**.
+- Pertahankan unique `(user_id, client_request_id)` dan unique
+  `screening_results.session_id`. Pengiriman ulang dengan `client_request_id`
+  sama mengembalikan sesi yang sama, tidak membuat jawaban/hasil duplikat, dan
+  tidak menimpa hasil lama (first-write-wins).
+- Rule engine dieksekusi sebelum RPC. Jika engine gagal/validasi gagal, RPC
+  tidak dipanggil sehingga tidak ada sesi parsial.
+- Sesi lama (Stage 4.4) tidak punya hasil. `result` dibiarkan `null`; tidak ada
+  backfill otomatis. UI harus menampilkan fallback "hasil tidak tersedia untuk
+  sesi lama".
+- RPC lama tetap ada untuk kompatibilitas; endpoint memakai RPC baru.
+
+### 10.4 API response contract
+
+- `POST /api/screenings` → `{ session, result, duplicate? }`, `result` exact
+  contract atau `null`.
+- `GET /api/screenings/:id` → `{ session, answers, result }`, `result` atau
+  `null`.
+- `GET /api/screenings` (list) tetap ringan; tambahkan minimal `has_result`.
+  Bila produk ingin badge ringkasan di riwayat, tambahkan field kompak (mis.
+  `screening_summary`, `scope_status`) sebagai keputusan terpisah.
+- `GET /api/admin/screenings/:id` membaca `result` penuh dan tetap melalui
+  `withAdminAudit`.
+
+### 10.5 Batas AI
+
+TokenHarbor tidak dihubungkan pada tahap ini. Nanti AI hanya boleh menerima
+`result` tersanitasi yang sudah dipersistenkan: `scope_status`, `data_status`,
+`screening_summary`, `hb_assessment`, `pregnancy_status`, `findings`,
+`consistency_warnings`, `follow_up`. AI tidak boleh menghitung ulang Hb,
+mengubah/menambah/menghapus finding, mengubah scope/follow-up, mendiagnosis,
+menyimpulkan kehamilan, atau mengarang saran medis. Endpoint AI tetap belum
+dibuat.
+
+### 10.6 Keamanan
+
+- Otorisasi baris: POST memakai `user_id` dari token; GET/detail memeriksa
+  kepemilikan (404 tanpa membocorkan keberadaan); riwayat difilter `user_id`.
+- Admin hanya lewat backend service role yang memverifikasi role dan menulis
+  audit sebelum operasi; tidak ada policy RLS admin baru.
+- `screening_results` tetap RLS owner-select; `service_role` tetap tanpa grant
+  INSERT/UPDATE langsung (tulis hanya lewat RPC security definer).
+- Jangan mencatat jawaban, Hb, atau `result` ke log/audit metadata. Error API
+  tetap generik.
+- Hasil historis tetap dapat dibaca pemilik setelah engine berubah karena
+  `result` + versi tersimpan.
+
+### 10.7 File yang diperkirakan berubah pada tahap implementasi
+
+- `src/features/screening/questionnaire.ts` — konstanta versi engine/ruleset dan
+  adapter submission → `QuestionnaireAnswers` (atau reuse `answersFromRows`).
+- `src/features/screening/rule-engine.ts` — ekspor versi + runtime guard hasil.
+- `src/features/screening/api.ts` — tipe `result`, `has_result`.
+- `src/pages/ScreeningPage.tsx`, `ScreeningDetailPage.tsx`,
+  `ScreeningHistoryPage.tsx` — render hasil dan fallback sesi lama.
+- komponen hasil baru di `src/features/screening/` (mis. `ResultSummary.tsx`).
+- `functions/api/screenings/index.ts`, `functions/api/screenings/[id].ts`,
+  `functions/api/admin/screenings/[id].ts`.
+- migration baru `supabase/migrations/20261214090009_*.sql` + `supabase/tests/rls_checks.sql`.
+- `scripts/mock-supabase.mjs`, `scripts/runtime-check.mjs`.
+- test: `tests/unit/screening-*.test.ts(x)`.
+
+### 10.8 Urutan implementasi yang disarankan
+
+1. Versi engine/ruleset + adapter + runtime guard + unit test murni (tanpa DB).
+2. Migration additive + RPC atomik baru + grant + skenario RLS PGlite.
+3. Integrasi backend POST (hitung + simpan + respons), duplicate path, detail,
+   list, admin.
+4. Integrasi frontend completion/detail/riwayat + wording non-diagnostik.
+5. Runtime test (mock Supabase) + regression penuh + docs final.
+
+### 10.9 Blocker dan keputusan terbuka
+
+- Skema `screening_results` harus dimigrasikan; tanpa itu kontrak tidak dapat
+  disimpan utuh.
+- Nama/format versi engine dan ruleset belum ditetapkan dan harus menggantikan
+  `RULESET_VERSION_PENDING`.
+- Kebijakan sesi lama tanpa hasil: tampilkan sebagai legacy atau backfill
+  (butuh keputusan produk/klinis).
+- Bentuk respons list (ringan vs membawa `result`) belum diputuskan.
+- Perilaku retry bila engine berubah antar-pengiriman ulang: first-write-wins
+  diusulkan, perlu konfirmasi.
+- Integrasi ini tetap `PENDING_CLINICAL_REVIEW`; tidak ada klaim validasi klinis.
