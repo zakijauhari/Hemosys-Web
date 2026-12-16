@@ -20,6 +20,10 @@ import {
   type ConsentOverview,
 } from '../features/consent/api'
 
+// Satu styling checkbox untuk kedua persetujuan agar ukuran dan tampilan seragam.
+const CHECKBOX_CLASS =
+  'mt-0.5 h-5 w-5 shrink-0 rounded border-line text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500'
+
 export function ConsentPage() {
   const { session } = useAuth()
   const token = session?.access_token ?? ''
@@ -32,7 +36,6 @@ export function ConsentPage() {
   const [loadError, setLoadError] = useState('')
   const [serviceChecked, setServiceChecked] = useState(false)
   const [healthChecked, setHealthChecked] = useState(false)
-  const [guardianAcknowledged, setGuardianAcknowledged] = useState(false)
   const [ageBand, setAgeBand] = useState<AgeBand | ''>('')
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState('')
@@ -61,14 +64,8 @@ export function ConsentPage() {
   }, [loadOverview])
 
   const resolvedAgeBand = (overview?.age_band ?? ageBand) || null
-  const guardianRequired =
-    resolvedAgeBand === 'under_12' || resolvedAgeBand === '12_15'
   const canSubmit =
-    serviceChecked &&
-    healthChecked &&
-    (!guardianRequired || guardianAcknowledged) &&
-    resolvedAgeBand !== null &&
-    !submitting
+    serviceChecked && healthChecked && resolvedAgeBand !== null && !submitting
 
   async function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -105,7 +102,7 @@ export function ConsentPage() {
         description="Baca ringkasan di bawah, lalu berikan persetujuan sebelum data kesehatanmu diproses."
       />
 
-      <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-8 max-w-2xl">
         <Card className="p-5 sm:p-6">
           {loadError ? (
             <div
@@ -159,7 +156,8 @@ export function ConsentPage() {
                     Kelompok usia
                   </legend>
                   <p className="text-xs leading-relaxed text-muted">
-                    Diperlukan untuk menentukan apakah persetujuan wali wajib.
+                    Dipakai sebagai konteks kelompok usia pada catatan
+                    persetujuan.
                   </p>
                   <select
                     value={ageBand}
@@ -185,7 +183,7 @@ export function ConsentPage() {
                   type="checkbox"
                   checked={serviceChecked}
                   onChange={(event) => setServiceChecked(event.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-line text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className={CHECKBOX_CLASS}
                 />
                 <span className="text-sm leading-relaxed text-ink">
                   Saya menyetujui penggunaan layanan SIRANI sesuai Kebijakan
@@ -198,7 +196,7 @@ export function ConsentPage() {
                   type="checkbox"
                   checked={healthChecked}
                   onChange={(event) => setHealthChecked(event.target.checked)}
-                  className="mt-1 h-4 w-4 rounded border-line text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
+                  className={CHECKBOX_CLASS}
                 />
                 <span className="text-sm leading-relaxed text-ink">
                   Saya menyetujui pemrosesan data kesehatan saya (jawaban
@@ -206,31 +204,6 @@ export function ConsentPage() {
                   SIRANI.
                 </span>
               </label>
-
-              {guardianRequired ? (
-                <div className="space-y-2 rounded-card border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-sm leading-relaxed text-amber-900">
-                    Untuk usia di bawah 16 tahun, persetujuan wali masih
-                    diperlukan dan belum tersedia. Persetujuan mandiri ini bukan
-                    pengganti persetujuan wali. Jangan gunakan data kesehatan
-                    nyata.
-                  </p>
-                  <label className="flex items-start gap-3">
-                    <input
-                      type="checkbox"
-                      checked={guardianAcknowledged}
-                      onChange={(event) =>
-                        setGuardianAcknowledged(event.target.checked)
-                      }
-                      className="mt-1 h-4 w-4 rounded border-line text-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500"
-                    />
-                    <span className="text-sm leading-relaxed text-amber-900">
-                      Saya memahami bahwa persetujuan wali masih diperlukan dan
-                      fitur ini belum untuk peluncuran publik.
-                    </span>
-                  </label>
-                </div>
-              ) : null}
 
               {submitError ? (
                 <div
@@ -246,16 +219,6 @@ export function ConsentPage() {
               </Button>
             </form>
           )}
-        </Card>
-
-        <Card className="h-fit border-brand-100 bg-brand-50 p-5 sm:p-6">
-          <h2 className="text-base font-semibold text-ink">Ringkasan cepat</h2>
-          <ul className="mt-3 list-disc space-y-2 pl-5 text-sm leading-relaxed text-muted">
-            <li>Persetujuan layanan dan data kesehatan dicatat di server.</li>
-            <li>Status dibaca ulang dari server, bukan dari halaman ini saja.</li>
-            <li>Persetujuan AI terpisah dan belum diaktifkan.</li>
-            <li>Kamu bisa membaca ulang Kebijakan Privasi kapan saja.</li>
-          </ul>
         </Card>
       </div>
     </Container>
