@@ -214,10 +214,11 @@ Tetapkan kebijakan retensi bersama pemilik program dan penanggung jawab privasi.
 
 Permintaan penghapusan akun sudah diimplementasikan (tabel `account_deletion_requests`, alur backend, eksekusi manual oleh super_admin). **Tidak ada penghapusan otomatis/cron dan belum ada masa retensi final**; opsi retensi/backup ada di `docs/PENDING_DECISIONS.md`. Backup/PITR tetap menyimpan salinan sampai masa simpan provider berakhir — harus dijelaskan saat kebijakan retensi disahkan.
 
-## 6. Rencana Integrasi Hasil Rule Engine (Stage 6.4.1 — belum diterapkan)
+## 6. Integrasi Hasil Rule Engine (Stage 6.4.4 — lapisan database diterapkan)
 
-Ringkasan arsitektur ada di `docs/SYSTEM_DESIGN.md` §10. Bagian ini hanya
-mencatat perubahan skema yang **diusulkan**; tidak ada migration yang dibuat.
+Ringkasan arsitektur ada di `docs/SYSTEM_DESIGN.md` §10. Kolom, constraint, dan RPC di bagian ini **sudah diterapkan** pada migrasi
+`20261214090009_screening_result_contract.sql`; integrasi API/frontend tetap
+belum dikerjakan.
 
 ### 6.1 Kesenjangan skema aktual
 
@@ -234,40 +235,114 @@ Kontrak Stage 6.3.3 membutuhkan `scope_status`, `data_status`,
 `findings` (daftar kode), `consistency_warnings`, `follow_up` (string enum).
 `hb_assessment` dan `follow_up` yang ada bertipe berbeda.
 
-### 6.2 Usulan additive (migration berikutnya)
+### 6.2 Kolom additive (diterapkan di migrasi 0009)
 
-- Tambah `screening_results.result jsonb not null` + constraint
-  `jsonb_typeof(result) = 'object'`: menyimpan exact `ScreeningResult`.
-- Tambah `screening_results.contract_version text not null`: versi kontrak
-  (mis. `6.3.3`) untuk membaca hasil historis.
+Kolom baru `screening_results` — semuanya **nullable** agar baris lama tetap
+valid:
+
+| Kolom | Tipe | Null | Constraint |
+|---|---|---|---|
+| `result` | `jsonb` | ya (legacy) | `result is null or jsonb_typeof(result) = 'object'` |
+| `contract_version` | `text` | ya (legacy) | `char_length` 1–40; pola `^hemosys-result/[0-9]+\.[0-9]+$` |
+| `ruleset_version` | `text` | ya (legacy) | `char_length` 1–40 |
+
+Constraint pasangan:
+
+```sql
+check (
+  (result is null and contract_version is null and ruleset_version is null)
+  or
+  (result is not null and contract_version is not null and ruleset_version is not null)
+)
+```
+
+- `engine_version` tetap `not null` (sudah ada); baris baru selalu diisi.
+- RPC baru mewajibkan `result`/`contract_version`/`ruleset_version` non-null
+  untuk setiap hasil baru. Tidak ada constraint global NOT NULL, sehingga baris
+  historis tanpa hasil tetap valid.
 - Pertahankan kolom legacy (`findings`, `hb_assessment`, `follow_up`) agar
-  migration additive dan kompatibel; backend/admin membaca `result` sebagai
-  sumber utama.
+  migration additive; backend/admin membaca `result` sebagai sumber utama.
 - Isi `screening_sessions.ruleset_version` dengan versi ruleset final, bukan
-  `0.0-pending`; `screening_results.engine_version` diisi versi engine.
+  `0.0-pending`; `screening_results.engine_version` + `ruleset_version` +
+  `contract_version` mengunci konteks hasil. `ruleset_version` diduplikasi ke
+  baris hasil agar hasil dapat diaudit mandiri meski metadata sesi berubah pada
+  masa depan (sesi saat ini immutable; duplikasi disengaja dan terbatas).
 - Index tidak berubah; `session_id unique` sudah menjamin satu hasil per sesi.
+- Versi hasil dibekukan: `hemosys-engine/1.0.0`, `hemosys-ruleset/1.0.0`,
+  `hemosys-result/1.0` (lihat `docs/SYSTEM_DESIGN.md` §10.10).
 
-### 6.3 RPC atomik
+### 6.3 RPC atomik (diterapkan di migrasi 0009)
 
-- RPC baru (atau versi baru) `security definer` menyimpan sesi + jawaban +
-  `screening_results` dalam satu transaksi.
-- Idempotensi tetap `(user_id, client_request_id)`; `screening_results.session_id`
-  unique mencegah duplikasi hasil.
-- EXECUTE hanya `service_role`; `anon`/`authenticated` ditolak.
+- `public.submit_screening_with_result` (wrapper) dan
+  `private.submit_screening_with_result` (`security definer`,
+  `search_path=''`) menyimpan sesi + jawaban + `screening_results` dalam satu
+  transaksi.
+- Argumen: `p_user_id`, `p_questionnaire_version`, `p_ruleset_version`,
+  `p_client_request_id`, `p_answers`, `p_engine_version`, `p_contract_version`,
+  `p_result`; mengembalikan `uuid` session id.
+- `p_answers` wajib object dengan `rows` array berisi object baris jawaban.
+- `p_contract_version` wajib persis `hemosys-result/1.0`; `p_result` divalidasi
+  struktur dan kode finding/warning di database tanpa menghitung ulang Hb.
+- Idempotensi tetap `(user_id, client_request_id)`;
+  `screening_results.session_id` unique mencegah duplikasi hasil. Retry tidak
+  menambah jawaban/hasil, tidak menimpa hasil/versi, dan tidak mem-backfill
+  sesi lama.
+- EXECUTE wrapper hanya `service_role`; `anon`/`authenticated` ditolak.
+  Fungsi `private.*` baru tidak di-grant ke `service_role`; wrapper memanggilnya
+  sebagai definer owner.
 - `service_role` **tidak** mendapat INSERT/UPDATE langsung pada
   `screening_results`; penulisan hanya lewat RPC.
-- RPC lama dipertahankan untuk kompatibilitas; endpoint beralih ke RPC baru.
+- RPC lama `public.submit_screening` dipertahankan tanpa perubahan.
 
 ### 6.4 Sesi lama
 
-Sesi Stage 4.4 tidak punya `screening_results`. Rencana: biarkan `result` tidak
-ada/`null`, tampilkan fallback di UI, dan **jangan** backfill otomatis tanpa
-keputusan produk/klinis.
+Sesi Stage 4.4 tidak punya `screening_results`. Keputusan: biarkan `result`
+`null`, API mengembalikan `result_status=not_recorded`, UI menampilkan fallback,
+dan **tidak ada** backfill otomatis. Bila baris hasil ada tetapi
+`contract_version` tidak didukung atau JSON rusak, API mengembalikan
+`result_status=unavailable`; tidak ada interpretasi ulang dengan engine terbaru.
 
-### 6.5 Verifikasi yang dibutuhkan
+### 6.5 Verifikasi yang sudah dijalankan (PGlite)
 
-- `supabase/tests/rls_checks.sql`: signature/grant RPC baru, hasil tersimpan
-  atomik, retry tidak menduplikasi hasil, hasil tidak terlihat pengguna lain,
-  klien tidak dapat menulis hasil.
-- `scripts/check-rls.mjs` tetap menjalankan seluruh migrasi dari database kosong.
-- `scripts/mock-supabase.mjs` perlu meniru RPC/kolom baru untuk runtime test.
+- `supabase/tests/rls_checks.sql` memverifikasi: kolom baru nullable,
+  constraint lengkap, unique `screening_results.session_id`, baris lama tetap
+  valid, RPC baru atomik/idempoten/tidak menimpa hasil, rollback saat insert
+  gagal, validasi bentuk/enum/kode/scope, `anon`/`authenticated` ditolak,
+  `service_role` hanya lewat RPC.
+- `scripts/check-rls.mjs` menjalankan seluruh migrasi 0001–0009 dari database
+  kosong.
+- Runtime mock (`scripts/mock-supabase.mjs`) sudah meniru
+  `submit_screening_with_result`, kolom hasil, duplicate/first-write-wins, dan
+  sesi lama tanpa hasil untuk Stage 6.4.5. Mock tetap bukan Supabase produksi.
+- Batas: PGlite bukan Supabase produksi. Auth/JWT asli, PostgREST, dan
+  perilaku `service_role`/BYPASSRLS remote belum diuji di sini.
+
+### 6.6 DDL migration 0009 (diterapkan)
+
+```sql
+alter table public.screening_results
+  add column result jsonb,
+  add column contract_version text,
+  add column ruleset_version text;
+
+alter table public.screening_results
+  add constraint screening_results_result_object_shape
+    check (result is null or jsonb_typeof(result) = 'object'),
+  add constraint screening_results_contract_version_length
+    check (contract_version is null or char_length(contract_version) between 1 and 40),
+  add constraint screening_results_contract_version_format
+    check (contract_version is null
+      or contract_version ~ '^hemosys-result/[0-9]+\.[0-9]+$'),
+  add constraint screening_results_ruleset_version_length
+    check (ruleset_version is null or char_length(ruleset_version) between 1 and 40),
+  add constraint screening_results_version_triple
+    check (
+      (result is null and contract_version is null and ruleset_version is null)
+      or
+      (result is not null and contract_version is not null and ruleset_version is not null)
+    );
+```
+
+RPC baru, grant, dan wrapper dibuat di migration yang sama tanpa mengubah RLS
+atau tabel lain. Tidak ada NOT NULL global pada kolom baru. DDL di atas adalah
+kutipan aktual dari `20261214090009_screening_result_contract.sql`.

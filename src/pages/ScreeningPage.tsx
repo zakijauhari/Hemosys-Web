@@ -19,8 +19,12 @@ import {
   createClientRequestId,
   createScreening,
   ScreeningApiError,
-  type ScreeningSessionSummary,
+  type CreatedScreeningResponse,
 } from '../features/screening/api'
+import {
+  ScreeningResultStatusNotice,
+  ScreeningResultView,
+} from '../features/screening/ScreeningResultView'
 import {
   createEmptyAnswers,
   EMPTY_ANSWER_LABEL,
@@ -572,18 +576,21 @@ function ReviewStep({
 
 function CompletionView({
   onReview,
-  savedSession,
+  response,
 }: {
   onReview: () => void
-  savedSession: ScreeningSessionSummary | null
+  response: CreatedScreeningResponse | null
 }) {
+  const result = response?.result ?? null
+  const resultStatus = response?.result_status ?? 'not_recorded'
+
   return (
     <Container className="py-10 sm:py-14">
       <div className="mx-auto max-w-3xl">
         <PageHeader
           eyebrow="Skrining SIRANI"
           title="Peninjauan selesai"
-          description="Jawaban berhasil disimpan ke akunmu. HEMOSYS belum menghitung skor atau memberikan interpretasi hasil."
+          description="Jawaban berhasil disimpan ke akunmu. Hasil ini adalah skrining awal, bukan diagnosis."
           badge={<Badge tone="brand">Tersimpan</Badge>}
         />
 
@@ -595,25 +602,37 @@ function CompletionView({
             Skrining berhasil disimpan
           </h2>
           <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted">
-            {savedSession?.submitted_at
-              ? `Disimpan pada ${formatScreeningDate(savedSession.submitted_at)}.`
+            {response?.session.submitted_at
+              ? `Disimpan pada ${formatScreeningDate(response.session.submitted_at)}.`
               : 'Data tersimpan di akun ini.'}{' '}
-            Jawaban dapat dilihat kembali di halaman riwayat. HEMOSYS tidak
-            menampilkan interpretasi atau kategori risiko anemia.
+            {response?.duplicate
+              ? 'Karena pengiriman ini sudah pernah tersimpan, yang ditampilkan adalah hasil yang tersimpan sebelumnya.'
+              : 'Jawaban dapat dilihat kembali di halaman riwayat.'}
           </p>
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Button variant="secondary" onClick={onReview}>
-              Tinjau kembali
-            </Button>
-            <Link to="/screening/history" className={buttonStyles({ variant: 'secondary' })}>
-              Lihat riwayat skrining
-            </Link>
-            <Link to="/dashboard" className={buttonStyles()}>
-              Kembali ke dashboard
-              <ArrowRightIcon className="h-4 w-4" />
-            </Link>
-          </div>
         </Card>
+
+        <div className="mt-6">
+          {resultStatus === 'available' && result ? (
+            <ScreeningResultView result={result} />
+          ) : (
+            <ScreeningResultStatusNotice
+              status={resultStatus === 'unavailable' ? 'unavailable' : 'not_recorded'}
+            />
+          )}
+        </div>
+
+        <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+          <Button variant="secondary" onClick={onReview}>
+            Tinjau kembali
+          </Button>
+          <Link to="/screening/history" className={buttonStyles({ variant: 'secondary' })}>
+            Lihat riwayat skrining
+          </Link>
+          <Link to="/dashboard" className={buttonStyles()}>
+            Kembali ke dashboard
+            <ArrowRightIcon className="h-4 w-4" />
+          </Link>
+        </div>
       </div>
     </Container>
   )
@@ -629,7 +648,7 @@ export function ScreeningPage() {
   const [completed, setCompleted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
-  const [savedSession, setSavedSession] = useState<ScreeningSessionSummary | null>(null)
+  const [savedResponse, setSavedResponse] = useState<CreatedScreeningResponse | null>(null)
   const clientRequestIdRef = useRef<string | null>(null)
   const submittingRef = useRef(false)
   const { session } = useAuth()
@@ -713,7 +732,7 @@ export function ScreeningPage() {
         clientRequestIdRef.current,
         normalizeAnswersToSubmission(answers),
       )
-      setSavedSession(created.session)
+      setSavedResponse(created)
       setCompleted(true)
     } catch (error) {
       setSubmitError(
@@ -768,7 +787,7 @@ export function ScreeningPage() {
   }
 
   if (completed) {
-    return <CompletionView onReview={handleReviewAgain} savedSession={savedSession} />
+    return <CompletionView onReview={handleReviewAgain} response={savedResponse} />
   }
 
   return (

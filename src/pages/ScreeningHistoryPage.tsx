@@ -10,7 +10,7 @@ import { useAuth } from '../features/auth/auth-context'
 import {
   listScreenings,
   ScreeningApiError,
-  type ScreeningSessionSummary,
+  type ScreeningListItem,
 } from '../features/screening/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
@@ -38,7 +38,7 @@ export function ScreeningHistoryPage() {
   const { session } = useAuth()
   const token = session?.access_token
 
-  const [items, setItems] = useState<ScreeningSessionSummary[]>([])
+  const [items, setItems] = useState<ScreeningListItem[]>([])
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -132,8 +132,11 @@ export function ScreeningHistoryPage() {
                       Kuesioner {item.questionnaire_code ?? 'SIRANI'}
                     </p>
                   </div>
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
                     <Badge tone="neutral">{statusLabel(item.status)}</Badge>
+                    <Badge tone={item.has_result ? 'brand' : 'warning'}>
+                      {item.has_result ? 'Hasil tersedia' : 'Belum ada hasil'}
+                    </Badge>
                     <span className="text-sm font-semibold text-brand-700">
                       Buka detail →
                     </span>

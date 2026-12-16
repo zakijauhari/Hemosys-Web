@@ -526,8 +526,11 @@ export function formatQuestionAnswer(
 // Kontrak data terpusat (frontend + backend / Cloudflare Functions)
 // ============================================================
 
+export { QUESTIONNAIRE_VERSION } from './version'
+
 export const QUESTIONNAIRE_CODE = 'SIRANI'
-export const QUESTIONNAIRE_VERSION = '1.1'
+
+// shortcut: only for reading historical sessions; new submissions use RULESET_VERSION from ./version.
 export const RULESET_VERSION_PENDING = '0.0-pending'
 
 export const REQUIRED_MESSAGE = 'Yuk, isi pertanyaan ini terlebih dahulu.'

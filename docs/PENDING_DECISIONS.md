@@ -125,19 +125,38 @@ Auth Admin API, dan perilaku reautentikasi **belum diuji** di Supabase.
 Checklist ada di `docs/DATABASE_SETUP.md` §9 dan evaluasi local stack di
 `docs/ENVIRONMENTS.md`.
 
-## 7. Integrasi rule engine ke screening_results — BELUM
+## 7. Integrasi rule engine ke screening_results — FRONTEND PRESENTASI DITERAPKAN (Stage 6.4.6)
 
-Rencana teknis ada di `docs/SYSTEM_DESIGN.md` §10 dan `docs/DATABASE_SCHEMA.md`
-§6. Belum ada migration, endpoint, atau UI yang diubah. Keputusan yang masih
-terbuka:
+Rencana final ada di `docs/SYSTEM_DESIGN.md` §10 dan `docs/DATABASE_SCHEMA.md`
+§6. Migrasi `20261214090009_screening_result_contract.sql`, RPC atomik, backend
+API, dan presentasi result di frontend sudah diterapkan; AI explanation belum.
+Keputusan Stage 6.4.2/6.4.4/6.4.5/6.4.6:
 
-| Topik | Opsi | Dampak |
-|---|---|---|
-| Versi engine/ruleset | Nama bebas vs semver terkontrol | Harus menggantikan `RULESET_VERSION_PENDING`; audit historis |
-| Penyimpanan hasil | `result jsonb` tunggal vs kolom terpisah | JSONB diusulkan; perlu disetujui |
-| Sesi lama tanpa hasil | Legacy display vs backfill | Backfill berisiko mengubah konteks klinis lama |
-| Respons list riwayat | Ringan (`has_result`) vs membawa hasil penuh | Ukuran payload vs kemudahan badge |
-| Retry setelah engine berubah | First-write-wins vs recompute | Idempotensi vs hasil terbaru |
-| Pembacaan admin | Backend audited vs policy RLS baru | Least privilege; policy admin baru dihindari |
+- Kolom `result`/`contract_version`/`ruleset_version` **nullable** untuk baris
+  lama; RPC baru mewajibkan non-null untuk hasil baru.
+- Versi: `hemosys-engine/1.0.0`, `hemosys-ruleset/1.0.0`,
+  `hemosys-result/1.0`; `RULESET_VERSION_PENDING` hanya untuk data historis.
+- Sesi lama: `result:null`, `result_status=not_recorded`, tanpa backfill.
+- List riwayat: `has_result` saja; detail memiliki `result_status`.
+- Retry: first-write-wins; hasil + versi asli dipertahankan.
+- RPC 0009: `p_answers` object `{ "rows": [ ... ] }`; `p_contract_version` wajib
+  `hemosys-result/1.0`; validasi struktural/enum/kode di database; EXECUTE hanya
+  `service_role`; tanpa INSERT/UPDATE langsung ke `screening_results`.
+- Backend Stage 6.4.5: `evaluateScreening()` dan `validateScreeningResult()`
+  dijalankan server-side; versi dari `version.ts`; POST/detail/admin mengembalikan
+  `result` + `result_status`; list hanya `has_result`.
+- Admin memakai backend audited; tanpa policy RLS admin baru; kolom legacy tidak
+  ditampilkan sebagai hasil klinis; `explanation` masih `null`.
+- Frontend Stage 6.4.6: `ScreeningResultView` menampilkan `available`;
+  `not_recorded`/`unavailable` memakai pesan aman; riwayat memakai `has_result`;
+  tidak ada perhitungan ulang atau aturan klinis di browser; token/AI belum
+  dihubungkan.
 
-Tidak ada keputusan klinis baru. Integrasi tetap `PENDING_CLINICAL_REVIEW`.
+Ditolak/tidak dilakukan: NOT NULL global pada kolom hasil, backfill otomatis,
+penafsiran ulang hasil lama dengan engine terbaru, grant tulis langsung ke
+`service_role`, dan menyimpan metadata versi di dalam JSON `result`.
+
+Ditunda (tidak menghambat implementasi): penggunaan status `processed` untuk
+penjelasan AI, dan kebijakan pembacaan future minor contract di luar
+`hemosys-result/1.0`. Tidak ada keputusan klinis baru; integrasi tetap
+`PENDING_CLINICAL_REVIEW`.

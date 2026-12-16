@@ -313,6 +313,8 @@ try {
     assert.equal(response.data.session.id, sessionId)
     assert.deepEqual(response.data.answers, [])
     assert.equal(response.data.result, null)
+    assert.equal(response.data.result_status, 'not_recorded')
+    assert.equal(response.data.explanation, null)
   })
 
   // ============================================================
@@ -320,6 +322,7 @@ try {
   // ============================================================
   const requestA = crypto.randomUUID()
   let screeningA
+  let screeningResultA
 
   await test('screening POST tanpa token => 401', async () => {
     const response = await call('/api/screenings', {
@@ -344,10 +347,31 @@ try {
     assert.equal(response.data.session.status, 'submitted')
     assert.ok(response.data.session.id)
     screeningA = response.data.session.id
+    screeningResultA = response.data.result
+    assert.equal(response.data.result_status, 'available')
+    assert.equal(response.data.result.scope_status, 'in_scope')
+    assert.equal(response.data.result.pregnancy_status, 'not_assessed')
+    assert.equal(response.data.session.questionnaire_version, '1.1')
+    assert.equal(response.data.session.ruleset_version, 'hemosys-ruleset/1.0.0')
     const answerCount = mock.state.answers.filter(
       (answer) => answer.session_id === screeningA,
     ).length
     assert.equal(answerCount, 18)
+    assert.ok(Array.isArray(mock.state.lastRpcPayload?.p_answers?.rows))
+    assert.equal(mock.state.lastRpcPayload.p_answers.rows.length, 18)
+    const resultRow = mock.state.results.find(
+      (row) => row.session_id === screeningA,
+    )
+    assert.equal(resultRow.engine_version, 'hemosys-engine/1.0.0')
+    assert.equal(resultRow.contract_version, 'hemosys-result/1.0')
+    const q1 = mock.state.answers.find(
+      (answer) => answer.session_id === screeningA && answer.question_number === 1,
+    )
+    const q2 = mock.state.answers.find(
+      (answer) => answer.session_id === screeningA && answer.question_number === 2,
+    )
+    assert.equal(q1.numeric_value, 14)
+    assert.equal(q2.answer_code, 'ya')
   })
 
   await test('screening POST ulang idempoten => 200 tanpa duplikasi', async () => {
@@ -356,13 +380,23 @@ try {
     assert.equal(response.status, 200)
     assert.equal(response.data.duplicate, true)
     assert.equal(response.data.session.id, screeningA)
+    assert.equal(response.data.result_status, 'available')
+    assert.deepEqual(response.data.result, screeningResultA)
     assert.equal(mock.state.sessions.length, sessionsBefore)
+    const resultRow = mock.state.results.find(
+      (row) => row.session_id === screeningA,
+    )
+    assert.equal(resultRow.engine_version, 'hemosys-engine/1.0.0')
+    assert.equal(resultRow.ruleset_version, 'hemosys-ruleset/1.0.0')
   })
 
   await test('screening GET riwayat milik sendiri => 200 berisi sesi baru', async () => {
     const response = await call('/api/screenings', { token: tokens.aFresh })
     assert.equal(response.status, 200)
-    assert.ok(response.data.items.some((item) => item.id === screeningA))
+    const item = response.data.items.find((entry) => entry.id === screeningA)
+    assert.ok(item)
+    assert.equal(item.has_result, true)
+    assert.equal(Object.hasOwn(item, 'result'), false)
     assert.equal(response.data.pagination.page, 1)
   })
 
@@ -373,6 +407,8 @@ try {
     assert.equal(response.status, 200)
     assert.equal(response.data.session.id, screeningA)
     assert.equal(response.data.answers.length, 18)
+    assert.equal(response.data.result_status, 'available')
+    assert.deepEqual(response.data.result, screeningResultA)
     const q19 = response.data.answers.find(
       (answer) => answer.question_number === 19,
     )
@@ -397,8 +433,10 @@ try {
   })
 
   await test('screening POST Q1–Q18 kosong => 400', async () => {
+    const sessionsBefore = mock.state.sessions.length
     const response = await postScreening(tokens.aFresh, crypto.randomUUID(), {})
     assert.equal(response.status, 400)
+    assert.equal(mock.state.sessions.length, sessionsBefore)
   })
 
   await test('screening POST opsi tidak valid => 400', async () => {
@@ -435,6 +473,147 @@ try {
     assert.equal(answers.length, 22)
   })
 
+  await test('screening POST field top-level tidak dikenal => 400', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers(),
+      { catatan: 'tambahan' },
+    )
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST metadata dari klien ditolak => 400', async () => {
+    const response = await postScreening(
+      tokens.aFresh,
+      crypto.randomUUID(),
+      validAnswers(),
+      {
+        result: { scope_status: 'in_scope' },
+        engine_version: 'hemosys-engine/palsu',
+        ruleset_version: 'hemosys-ruleset/palsu',
+        contract_version: 'hemosys-result/9.9',
+      },
+    )
+    assert.equal(response.status, 400)
+  })
+
+  await test('screening POST duplikat sesi lama => not_recorded tanpa backfill', async () => {
+    const legacyRequest = crypto.randomUUID()
+    const legacyId = crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    mock.state.sessions.push({
+      id: legacyId,
+      user_id: USER_A,
+      questionnaire_code: 'SIRANI',
+      questionnaire_version: '1.0',
+      ruleset_version: '0.0-pending',
+      status: 'submitted',
+      submitted_at: createdAt,
+      created_at: createdAt,
+      client_request_id: legacyRequest,
+    })
+
+    const response = await postScreening(tokens.aFresh, legacyRequest, validAnswers())
+    assert.equal(response.status, 200)
+    assert.equal(response.data.duplicate, true)
+    assert.equal(response.data.session.id, legacyId)
+    assert.equal(response.data.result, null)
+    assert.equal(response.data.result_status, 'not_recorded')
+    assert.equal(
+      mock.state.results.filter((row) => row.session_id === legacyId).length,
+      0,
+    )
+  })
+
+  await test('screening GET detail sesi lama => not_recorded', async () => {
+    const legacyRequest = crypto.randomUUID()
+    const sessionId = crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    mock.state.sessions.push({
+      id: sessionId,
+      user_id: USER_A,
+      questionnaire_code: 'SIRANI',
+      questionnaire_version: '1.0',
+      ruleset_version: '0.0-pending',
+      status: 'submitted',
+      submitted_at: createdAt,
+      created_at: createdAt,
+      client_request_id: legacyRequest,
+    })
+
+    const response = await call(`/api/screenings/${sessionId}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.result, null)
+    assert.equal(response.data.result_status, 'not_recorded')
+  })
+
+  await test('screening GET detail kontrak tidak didukung => unavailable', async () => {
+    const sessionId = crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    mock.state.sessions.push({
+      id: sessionId,
+      user_id: USER_A,
+      questionnaire_code: 'SIRANI',
+      questionnaire_version: '1.1',
+      ruleset_version: 'hemosys-ruleset/1.0.0',
+      status: 'submitted',
+      submitted_at: createdAt,
+      created_at: createdAt,
+      client_request_id: null,
+    })
+    mock.state.results.push({
+      id: crypto.randomUUID(),
+      session_id: sessionId,
+      engine_version: 'hemosys-engine/1.0.0',
+      ruleset_version: 'hemosys-ruleset/1.0.0',
+      contract_version: 'hemosys-result/9.9',
+      result: { scope_status: 'in_scope' },
+      created_at: createdAt,
+    })
+
+    const response = await call(`/api/screenings/${sessionId}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.result, null)
+    assert.equal(response.data.result_status, 'unavailable')
+  })
+
+  await test('screening GET detail JSON tidak valid => unavailable', async () => {
+    const sessionId = crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    mock.state.sessions.push({
+      id: sessionId,
+      user_id: USER_A,
+      questionnaire_code: 'SIRANI',
+      questionnaire_version: '1.1',
+      ruleset_version: 'hemosys-ruleset/1.0.0',
+      status: 'submitted',
+      submitted_at: createdAt,
+      created_at: createdAt,
+      client_request_id: null,
+    })
+    mock.state.results.push({
+      id: crypto.randomUUID(),
+      session_id: sessionId,
+      engine_version: 'hemosys-engine/1.0.0',
+      ruleset_version: 'hemosys-ruleset/1.0.0',
+      contract_version: 'hemosys-result/1.0',
+      result: { scope_status: 'in_scope' },
+      created_at: createdAt,
+    })
+
+    const response = await call(`/api/screenings/${sessionId}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.result, null)
+    assert.equal(response.data.result_status, 'unavailable')
+  })
+
   await test('screening POST body JSON rusak => 400', async () => {
     const response = await call('/api/screenings', {
       method: 'POST',
@@ -451,6 +630,9 @@ try {
       validAnswers(),
     )
     assert.equal(response.status, 500)
+    const payload = JSON.stringify(response.data)
+    assert.equal(payload.includes('hb'), false)
+    assert.equal(payload.includes('reported_frequent'), false)
   })
 
   await test('admin deletion action invalid => 400 sebelum auth', async () => {

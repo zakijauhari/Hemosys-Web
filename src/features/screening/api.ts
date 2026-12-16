@@ -1,4 +1,7 @@
 import type { QuestionnaireSubmission } from './questionnaire'
+import type { ScreeningResult } from './result-contract'
+
+export type ScreeningResultStatus = 'available' | 'not_recorded' | 'unavailable'
 
 export class ScreeningApiError extends Error {
   readonly status: number
@@ -30,17 +33,25 @@ export interface ScreeningAnswerRow {
 
 export interface CreatedScreeningResponse {
   session: ScreeningSessionSummary
+  result: ScreeningResult | null
+  result_status: ScreeningResultStatus
   duplicate?: boolean
 }
 
+export interface ScreeningListItem extends ScreeningSessionSummary {
+  has_result: boolean
+}
+
 export interface ScreeningListResponse {
-  items: ScreeningSessionSummary[]
+  items: ScreeningListItem[]
   pagination: { page: number; page_size: number; total: number }
 }
 
 export interface ScreeningDetailResponse {
   session: ScreeningSessionSummary
   answers: ScreeningAnswerRow[]
+  result: ScreeningResult | null
+  result_status: ScreeningResultStatus
 }
 
 export function createClientRequestId(): string {

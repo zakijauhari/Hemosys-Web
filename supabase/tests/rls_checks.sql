@@ -795,6 +795,404 @@ end $$;
 
 reset role;
 
+-- ============================================================
+-- Stage 6.4.4: kontrak hasil + RPC submit_screening_with_result
+-- ============================================================
+do $$
+declare
+  v_n int;
+begin
+  select count(*) into v_n
+  from information_schema.columns
+  where table_schema = 'public'
+    and table_name = 'screening_results'
+    and column_name in ('result', 'contract_version', 'ruleset_version')
+    and is_nullable = 'YES';
+  if v_n <> 3 then
+    raise exception 'FAIL 6.4.4: kolom hasil baru tidak nullable (%)', v_n;
+  end if;
+
+  select count(*) into v_n
+  from pg_constraint
+  where conname in (
+    'screening_results_result_object_shape',
+    'screening_results_contract_version_length',
+    'screening_results_contract_version_format',
+    'screening_results_ruleset_version_length',
+    'screening_results_version_triple'
+  );
+  if v_n <> 5 then
+    raise exception 'FAIL 6.4.4: constraint hasil baru tidak lengkap (%)', v_n;
+  end if;
+
+  select count(*) into v_n
+  from pg_constraint c
+  join pg_class t on t.oid = c.conrelid
+  where t.relname = 'screening_results' and c.contype = 'u';
+  if v_n < 1 then
+    raise exception 'FAIL 6.4.4: unique screening_results.session_id hilang';
+  end if;
+
+  select count(*) into v_n
+  from public.screening_results
+  where result is null and contract_version is null and ruleset_version is null;
+  if v_n < 1 then
+    raise exception 'FAIL 6.4.4: baris lama tidak kompatibel';
+  end if;
+
+  raise notice 'PASS 0009: kolom nullable, constraint, unique, dan baris lama';
+end $$;
+
+set local role service_role;
+
+do $$
+declare
+  v_answers jsonb;
+  v_answers_bad jsonb;
+  v_result jsonb;
+  v_other jsonb;
+  v_id uuid;
+  v_dup uuid;
+  v_legacy uuid;
+  v_n int;
+  v_stored jsonb;
+  v_engine text;
+  v_ruleset text;
+  v_contract text;
+begin
+  v_answers := jsonb_build_object('rows', jsonb_build_array(
+    jsonb_build_object('question_number', 1, 'sub_field', '',
+                       'answer_code', null, 'answer_text', null,
+                       'numeric_value', 14, 'unit', 'tahun'),
+    jsonb_build_object('question_number', 2, 'sub_field', '',
+                       'answer_code', 'ya', 'answer_text', 'Ya',
+                       'numeric_value', null, 'unit', null)
+  ));
+
+  v_result := jsonb_build_object(
+    'scope_status', 'in_scope',
+    'data_status', 'ready',
+    'screening_summary', 'no_specific_findings',
+    'hb_assessment', 'not_available',
+    'pregnancy_status', 'not_assessed',
+    'findings', '[]'::jsonb,
+    'consistency_warnings', '[]'::jsonb,
+    'follow_up', 'general_education'
+  );
+
+  v_other := jsonb_build_object(
+    'scope_status', 'in_scope',
+    'data_status', 'ready',
+    'screening_summary', 'findings_reported',
+    'hb_assessment', 'not_available',
+    'pregnancy_status', 'not_assessed',
+    'findings', jsonb_build_array('reported_frequent_fatigue'),
+    'consistency_warnings', '[]'::jsonb,
+    'follow_up', 'discuss_with_health_worker'
+  );
+
+  -- 1. Submit baru: satu sesi, dua jawaban, satu hasil.
+  v_id := public.submit_screening_with_result(
+    current_setting('hemosys.user_a')::uuid,
+    '1.1', 'hemosys-ruleset/1.0.0',
+    '00000000-0000-4000-8000-000000000201',
+    v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+  );
+  if v_id is null then raise exception 'FAIL 6.4.4: submit valid gagal'; end if;
+
+  -- Kembali ke role sesi (postgres) agar pemeriksaan tidak terhalang RLS.
+  perform set_config('role', session_user::text, true);
+
+  select count(*) into v_n from public.screening_answers where session_id = v_id;
+  if v_n <> 2 then raise exception 'FAIL 6.4.4: jumlah jawaban % (harus 2)', v_n; end if;
+
+  select count(*) into v_n from public.screening_results where session_id = v_id;
+  if v_n <> 1 then raise exception 'FAIL 6.4.4: jumlah hasil % (harus 1)', v_n; end if;
+
+  -- 2. Duplicate: id, jawaban, hasil, dan versi tidak berubah.
+  v_dup := public.submit_screening_with_result(
+    current_setting('hemosys.user_a')::uuid,
+    '1.1', 'hemosys-ruleset/9.9.9',
+    '00000000-0000-4000-8000-000000000201',
+    v_answers, 'hemosys-engine/9.9.9', 'hemosys-result/1.0', v_other
+  );
+  if v_dup <> v_id then raise exception 'FAIL 6.4.4: duplicate id berbeda'; end if;
+
+  select count(*) into v_n from public.screening_answers where session_id = v_id;
+  if v_n <> 2 then raise exception 'FAIL 6.4.4: jawaban terduplikasi'; end if;
+
+  select count(*) into v_n from public.screening_results where session_id = v_id;
+  if v_n <> 1 then raise exception 'FAIL 6.4.4: hasil terduplikasi'; end if;
+
+  select result, engine_version, ruleset_version, contract_version
+    into v_stored, v_engine, v_ruleset, v_contract
+  from public.screening_results where session_id = v_id;
+  if v_stored <> v_result then raise exception 'FAIL 6.4.4: hasil tertimpa'; end if;
+  if v_engine <> 'hemosys-engine/1.0.0'
+     or v_ruleset <> 'hemosys-ruleset/1.0.0'
+     or v_contract <> 'hemosys-result/1.0' then
+    raise exception 'FAIL 6.4.4: versi tertimpa';
+  end if;
+
+  -- 3. Retry sesi lama tanpa hasil: tidak backfill.
+  v_legacy := public.submit_screening(
+    current_setting('hemosys.user_a')::uuid,
+    '1.1', '0.0-pending',
+    '00000000-0000-4000-8000-000000000202',
+    jsonb_build_array(
+      jsonb_build_object('question_number', 1, 'sub_field', '',
+                         'numeric_value', 14, 'unit', 'tahun')
+    )
+  );
+  v_dup := public.submit_screening_with_result(
+    current_setting('hemosys.user_a')::uuid,
+    '1.1', 'hemosys-ruleset/1.0.0',
+    '00000000-0000-4000-8000-000000000202',
+    v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+  );
+  if v_dup <> v_legacy then raise exception 'FAIL 6.4.4: retry sesi lama id berbeda'; end if;
+  select count(*) into v_n from public.screening_results where session_id = v_legacy;
+  if v_n <> 0 then raise exception 'FAIL 6.4.4: sesi lama di-backfill'; end if;
+  select count(*) into v_n from public.screening_answers where session_id = v_legacy;
+  if v_n <> 1 then raise exception 'FAIL 6.4.4: jawaban sesi lama berubah'; end if;
+
+  -- 4. Rollback: kegagalan insert jawaban membatalkan sesi + hasil.
+  v_answers_bad := jsonb_build_object('rows', jsonb_build_array(
+    jsonb_build_object('question_number', 1, 'sub_field', '',
+                       'numeric_value', 20000, 'unit', 'tahun')
+  ));
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000203',
+      v_answers_bad, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: RPC menerima jawaban invalid';
+  exception when check_violation then null;
+  end;
+  select count(*) into v_n from public.screening_sessions
+    where client_request_id = '00000000-0000-4000-8000-000000000203';
+  if v_n <> 0 then raise exception 'FAIL 6.4.4: sesi parsial tersimpan'; end if;
+  select count(*) into v_n
+  from public.screening_answers a
+  join public.screening_sessions s on s.id = a.session_id
+  where s.client_request_id = '00000000-0000-4000-8000-000000000203';
+  if v_n <> 0 then raise exception 'FAIL 6.4.4: jawaban parsial tersimpan'; end if;
+
+  -- 4b. Rollback: kegagalan insert result membatalkan sesi + jawaban.
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000215',
+      v_answers, repeat('e', 41), 'hemosys-result/1.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: RPC menerima engine_version terlalu panjang';
+  exception when check_violation then null;
+  end;
+  select count(*) into v_n from public.screening_sessions
+    where client_request_id = '00000000-0000-4000-8000-000000000215';
+  if v_n <> 0 then
+    raise exception 'FAIL 6.4.4: sesi parsial tersimpan (result gagal)';
+  end if;
+  select count(*) into v_n
+  from public.screening_answers a
+  join public.screening_sessions s on s.id = a.session_id
+  where s.client_request_id = '00000000-0000-4000-8000-000000000215';
+  if v_n <> 0 then
+    raise exception 'FAIL 6.4.4: jawaban parsial tersimpan (result gagal)';
+  end if;
+
+  -- 5. Validasi bentuk/isi hasil.
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000204',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0',
+      jsonb_build_array()
+    );
+    raise exception 'FAIL 6.4.4: p_result array diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000205',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0',
+      v_result - 'follow_up'
+    );
+    raise exception 'FAIL 6.4.4: field wajib hilang diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000206',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0',
+      v_result || jsonb_build_object('data_status', 'not_assessed')
+    );
+    raise exception 'FAIL 6.4.4: enum data_status tidak valid diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000207',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0',
+      jsonb_build_object(
+        'scope_status', 'out_of_scope',
+        'data_status', 'ready',
+        'screening_summary', 'not_applicable',
+        'hb_assessment', 'not_assessed',
+        'pregnancy_status', 'not_assessed',
+        'findings', '[]'::jsonb,
+        'consistency_warnings', '[]'::jsonb,
+        'follow_up', 'not_applicable'
+      )
+    );
+    raise exception 'FAIL 6.4.4: kombinasi out_of_scope tidak valid diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000208',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/2.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: contract_version tidak didukung diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000209',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0',
+      v_result || jsonb_build_object('findings', jsonb_build_array('not_a_finding'))
+    );
+    raise exception 'FAIL 6.4.4: kode finding tidak dikenal diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000210',
+      '[]'::jsonb, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: p_answers array diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000211',
+      '{}'::jsonb, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: p_answers tanpa rows diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_with_result(
+      null,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000212',
+      v_answers, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', v_result
+    );
+    raise exception 'FAIL 6.4.4: p_user_id null diterima';
+  exception when check_violation then null;
+  end;
+
+  raise notice 'PASS 0009: RPC atomik, idempoten, rollback, dan validasi hasil';
+end $$;
+
+reset role;
+
+-- anon dan authenticated tidak boleh mengeksekusi RPC baru.
+set local role anon;
+
+do $$
+begin
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000213',
+      '{}'::jsonb, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', '{}'::jsonb
+    );
+    raise exception 'FAIL 6.4.4: anon bisa mengeksekusi RPC';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'PASS 0009: anon ditolak';
+end $$;
+
+reset role;
+
+select set_config(
+  'request.jwt.claims',
+  json_build_object('sub', current_setting('hemosys.user_a'), 'role', 'authenticated')::text,
+  true
+);
+set local role authenticated;
+
+do $$
+begin
+  begin
+    perform public.submit_screening_with_result(
+      current_setting('hemosys.user_a')::uuid,
+      '1.1', 'hemosys-ruleset/1.0.0',
+      '00000000-0000-4000-8000-000000000214',
+      '{}'::jsonb, 'hemosys-engine/1.0.0', 'hemosys-result/1.0', '{}'::jsonb
+    );
+    raise exception 'FAIL 6.4.4: authenticated bisa mengeksekusi RPC';
+  exception when insufficient_privilege then null;
+  end;
+  raise notice 'PASS 0009: authenticated ditolak';
+end $$;
+
+reset role;
+
+-- service_role tidak boleh INSERT/UPDATE langsung ke screening_results.
+set local role service_role;
+
+do $$
+declare
+  v_n int;
+begin
+  begin
+    insert into public.screening_results (session_id, engine_version)
+    values (current_setting('hemosys.sess_b')::uuid, 'palsu');
+    raise exception 'FAIL 6.4.4: service_role bisa INSERT screening_results';
+  exception when insufficient_privilege then null;
+  end;
+
+  begin
+    update public.screening_results set engine_version = engine_version
+    where session_id = current_setting('hemosys.sess_a')::uuid;
+    raise exception 'FAIL 6.4.4: service_role bisa UPDATE screening_results';
+  exception when insufficient_privilege then null;
+  end;
+
+  raise notice 'PASS 0009: service_role tanpa INSERT/UPDATE langsung';
+end $$;
+
+reset role;
+
 do $$ begin raise notice 'SEMUA PEMERIKSAAN RLS LULUS'; end $$;
 
 rollback;

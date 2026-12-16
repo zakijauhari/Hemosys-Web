@@ -104,6 +104,8 @@ export function createMockSupabase() {
       },
     ],
     answers: [],
+    results: [],
+    lastRpcPayload: null,
   }
 
   function tokenSubject(req) {
@@ -547,6 +549,65 @@ export function createMockSupabase() {
       return json(res, 201, sessionId)
     }
 
+    if (
+      req.method === 'POST' &&
+      url.pathname === '/rest/v1/rpc/submit_screening_with_result'
+    ) {
+      state.lastRpcPayload = body
+      if (body?.p_client_request_id === FAIL_CLIENT_REQUEST_ID) {
+        return json(res, 500, {
+          code: 500,
+          message: 'kegagalan database (suntikan uji)',
+        })
+      }
+      const existing = state.sessions.find(
+        (session) =>
+          session.user_id === body?.p_user_id &&
+          session.client_request_id === body?.p_client_request_id,
+      )
+      if (existing) return json(res, 200, existing.id)
+
+      const sessionId = crypto.randomUUID()
+      state.sessions.push({
+        id: sessionId,
+        user_id: body?.p_user_id,
+        questionnaire_code: 'SIRANI',
+        questionnaire_version: body?.p_questionnaire_version ?? '1.0',
+        ruleset_version: body?.p_ruleset_version ?? '0.0-pending',
+        status: 'submitted',
+        submitted_at: nowIso(),
+        created_at: nowIso(),
+        client_request_id: body?.p_client_request_id ?? null,
+      })
+
+      const rows = Array.isArray(body?.p_answers?.rows)
+        ? body.p_answers.rows
+        : []
+      for (const row of rows) {
+        state.answers.push({
+          id: crypto.randomUUID(),
+          session_id: sessionId,
+          question_number: row?.question_number,
+          sub_field: row?.sub_field ?? '',
+          answer_code: row?.answer_code ?? null,
+          answer_text: row?.answer_text ?? null,
+          numeric_value: row?.numeric_value ?? null,
+          unit: row?.unit ?? null,
+        })
+      }
+
+      state.results.push({
+        id: crypto.randomUUID(),
+        session_id: sessionId,
+        engine_version: body?.p_engine_version ?? null,
+        ruleset_version: body?.p_ruleset_version ?? null,
+        contract_version: body?.p_contract_version ?? null,
+        result: body?.p_result ?? null,
+        created_at: nowIso(),
+      })
+      return json(res, 201, sessionId)
+    }
+
     if (table === 'profiles' && req.method === 'GET') {
       const ids = inList(search, 'id')
       const rows = [...state.profiles.values()].filter(
@@ -568,7 +629,13 @@ export function createMockSupabase() {
     }
 
     if (table === 'screening_results' && req.method === 'GET') {
-      return sendRows(req, res, [])
+      const rows = filterRows(state.results, search, ['session_id', 'id'])
+      return sendRows(
+        req,
+        res,
+        rows.map((row) => columns(search, row)),
+        rows.length,
+      )
     }
 
     return json(res, 404, { message: `mock rest route not implemented: ${table}` })

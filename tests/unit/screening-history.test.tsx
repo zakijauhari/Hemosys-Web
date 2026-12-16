@@ -111,6 +111,140 @@ describe('riwayat skrining', () => {
     )
   })
 
+  it('menggunakan has_result untuk membedakan sesi berhasil dan sesi lama', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      jsonResponse({
+        items: [
+          {
+            id: '00000000-0000-4000-8000-0000000000aa',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.1',
+            ruleset_version: 'hemosys-ruleset/1.0.0',
+            submitted_at: '2026-12-14T05:00:00.000Z',
+            created_at: '2026-12-14T05:00:00.000Z',
+            has_result: true,
+          },
+          {
+            id: '00000000-0000-4000-8000-0000000000ab',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.0',
+            ruleset_version: '0.0-pending',
+            submitted_at: '2026-12-13T05:00:00.000Z',
+            created_at: '2026-12-13T05:00:00.000Z',
+            has_result: false,
+          },
+        ],
+        pagination: { page: 1, page_size: 10, total: 2 },
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    renderAt('/screening/history')
+
+    expect(await screen.findByText('Hasil tersedia')).toBeTruthy()
+    expect(screen.getByText('Belum ada hasil')).toBeTruthy()
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+    expect(String(fetchMock.mock.calls[0][0])).toContain('/api/screenings?')
+  })
+
+  it('menampilkan hasil tersimpan pada detail yang tersedia', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          session: {
+            id: '00000000-0000-4000-8000-0000000000ad',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.1',
+            ruleset_version: 'hemosys-ruleset/1.0.0',
+            submitted_at: '2026-12-14T05:00:00.000Z',
+            created_at: '2026-12-14T05:00:00.000Z',
+          },
+          answers: [],
+          result_status: 'available',
+          result: {
+            scope_status: 'in_scope',
+            data_status: 'ready',
+            screening_summary: 'findings_reported',
+            hb_assessment: 'not_available',
+            pregnancy_status: 'not_assessed',
+            findings: ['reported_frequent_fatigue'],
+            consistency_warnings: [],
+            follow_up: 'general_education',
+          },
+        }),
+      ),
+    )
+
+    renderAt('/screening/history/00000000-0000-4000-8000-0000000000ad')
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ringkasan skrining' }),
+    ).toBeTruthy()
+    expect(screen.getByText(/sering merasa cepat lelah/)).toBeTruthy()
+    expect(screen.getByText('Ringkasan')).toBeTruthy()
+  })
+
+  it('menampilkan not_recorded untuk sesi lama di detail', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          session: {
+            id: '00000000-0000-4000-8000-0000000000ae',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.0',
+            ruleset_version: '0.0-pending',
+            submitted_at: '2026-12-14T05:00:00.000Z',
+            created_at: '2026-12-14T05:00:00.000Z',
+          },
+          answers: [],
+          result_status: 'not_recorded',
+          result: null,
+        }),
+      ),
+    )
+
+    renderAt('/screening/history/00000000-0000-4000-8000-0000000000ae')
+
+    expect(await screen.findByText('Hasil tidak tersedia')).toBeTruthy()
+    expect(
+      screen.getByText(/tidak memiliki hasil skrining tersimpan/),
+    ).toBeTruthy()
+  })
+
+  it('menampilkan unavailable tanpa membocorkan detail internal', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue(
+        jsonResponse({
+          session: {
+            id: '00000000-0000-4000-8000-0000000000af',
+            status: 'submitted',
+            questionnaire_code: 'SIRANI',
+            questionnaire_version: '1.1',
+            ruleset_version: 'hemosys-ruleset/1.0.0',
+            submitted_at: '2026-12-14T05:00:00.000Z',
+            created_at: '2026-12-14T05:00:00.000Z',
+          },
+          answers: [],
+          result_status: 'unavailable',
+          result: null,
+        }),
+      ),
+    )
+
+    renderAt('/screening/history/00000000-0000-4000-8000-0000000000af')
+
+    expect(await screen.findByText('Hasil tidak tersedia')).toBeTruthy()
+    expect(screen.getByText(/tidak dapat ditampilkan saat ini/)).toBeTruthy()
+    expect(screen.queryByText(/validator/)).toBeNull()
+  })
+
   it('menampilkan error state dengan tombol muat ulang', async () => {
     vi.stubGlobal(
       'fetch',

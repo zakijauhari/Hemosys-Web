@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS } from '../_lib/audit'
 import { HttpError } from '../_lib/authorize'
 import { json, withAdminAudit } from '../_lib/guard'
 import type { Env } from '../_lib/types'
+import { mapStoredResult } from '../../screenings/_lib/result'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -42,31 +43,20 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         .order('sub_field', { ascending: true })
       if (answers.error) throw new HttpError(500, 'Gagal membaca jawaban')
 
-      const results = await client
+      const resultRow = await client
         .from('screening_results')
-        .select('id, engine_version, findings, hb_assessment, follow_up, created_at')
+        .select('result, contract_version')
         .eq('session_id', id)
         .maybeSingle()
-      if (results.error) throw new HttpError(500, 'Gagal membaca hasil')
-
-      let explanation: unknown = null
-      if (results.data) {
-        const latest = await client
-          .from('screening_explanations')
-          .select('provider, model_id, prompt_version, explanation, status, created_at')
-          .eq('result_id', results.data.id)
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle()
-        if (latest.error) throw new HttpError(500, 'Gagal membaca penjelasan')
-        explanation = latest.data
-      }
+      if (resultRow.error) throw new HttpError(500, 'Gagal membaca hasil')
+      const mapped = mapStoredResult(resultRow.data)
 
       return json({
         session: session.data,
         answers: answers.data ?? [],
-        result: results.data,
-        explanation,
+        result: mapped.result,
+        result_status: mapped.result_status,
+        explanation: null,
       })
     },
   )

@@ -228,12 +228,11 @@ Endpoint final wajib menggunakan autentikasi, validasi skema, otorisasi, dan rat
 - Verifikasi paket gratis dan batas layanan sebelum rilis.
 - Domain gratis subdomain provider dapat digunakan untuk tahap awal; domain kustom opsional.
 
-## 10. Rencana Integrasi Rule Engine (Stage 6.4.1 — desain, belum diterapkan)
+## 10. Integrasi Rule Engine (6.4.2 kontrak; 6.4.4 DB; 6.4.5 backend; 6.4.6 frontend)
 
-Status: desain arsitektur. Rule engine Stage 6.3.3
-(`src/features/screening/rule-engine.ts`) sudah ada dan lulus unit test, tetapi
-belum dipanggil backend, belum disimpan, dan belum ditampilkan. Tidak ada kode,
-migration, endpoint, atau RLS yang diubah pada Stage 6.4.1.
+Status: kontrak dibekukan Stage 6.4.2; kolom hasil + RPC atomik 0009 diterapkan
+Stage 6.4.4; backend API (POST/list/detail/admin) Stage 6.4.5; presentasi hasil
+di frontend Stage 6.4.6. TokenHarbor tetap tidak terhubung.
 
 ### 10.1 Alur target
 
@@ -274,19 +273,24 @@ emergency, atau dosis.
   `pregnancy_status`, `consistency_warnings`.
 - Hanya ada `engine_version`; `ruleset_version` ada di `screening_sessions`.
 
-Usulan additive (belum dibuat): tambah `result jsonb not null` (object) dan
-`contract_version text` pada `screening_results`, pertahankan kolom legacy untuk
-kompatibilitas, dan isi `screening_sessions.ruleset_version` dengan versi ruleset
-final (bukan `0.0-pending`). `result` menyimpan exact contract; `engine_version` +
-`contract_version` + `ruleset_version` menjaga hasil historis tetap dapat dibaca
-setelah engine berubah. Lihat `docs/DATABASE_SCHEMA.md` §6.
+Keputusan final Stage 6.4.2, diterapkan di migrasi 0009: tambah `result jsonb NULL`,
+`contract_version text NULL`, dan `ruleset_version text NULL` pada
+`screening_results`, pertahankan kolom legacy untuk kompatibilitas, dan isi
+`screening_sessions.ruleset_version` dengan versi ruleset final (bukan
+`0.0-pending`). `result` menyimpan exact contract; `engine_version` +
+`ruleset_version` + `contract_version` menjaga hasil historis tetap dapat dibaca
+setelah engine berubah. Kolom baru **nullable** agar sesi lama tanpa hasil tetap
+valid; RPC baru yang mewajibkan nilai non-null untuk setiap hasil baru. Lihat
+`docs/DATABASE_SCHEMA.md` §6 dan §10.10 di bawah.
 
 ### 10.3 Atomicity dan idempotensi
 
-- Buat RPC baru (mis. `public.submit_screening_with_result` /
-  `private.submit_screening_with_result`) `security definer`, grant EXECUTE hanya
-  `service_role`. Body menyimpan sesi `submitted`, jawaban, dan
-  `screening_results.result` dalam **satu transaksi**.
+- RPC `public.submit_screening_with_result` /
+  `private.submit_screening_with_result` (`security definer`) **diterapkan pada
+  migrasi 0009**, grant EXECUTE hanya `service_role`. Body menyimpan sesi
+  `submitted`, jawaban (`p_answers.rows`), dan `screening_results`
+  (engine_version, ruleset_version, contract_version, result) dalam **satu
+  transaksi**. RPC lama tetap ada dan tidak diubah.
 - Pertahankan unique `(user_id, client_request_id)` dan unique
   `screening_results.session_id`. Pengiriman ulang dengan `client_request_id`
   sama mengembalikan sesi yang sama, tidak membuat jawaban/hasil duplikat, dan
@@ -300,15 +304,17 @@ setelah engine berubah. Lihat `docs/DATABASE_SCHEMA.md` §6.
 
 ### 10.4 API response contract
 
-- `POST /api/screenings` → `{ session, result, duplicate? }`, `result` exact
-  contract atau `null`.
-- `GET /api/screenings/:id` → `{ session, answers, result }`, `result` atau
-  `null`.
-- `GET /api/screenings` (list) tetap ringan; tambahkan minimal `has_result`.
-  Bila produk ingin badge ringkasan di riwayat, tambahkan field kompak (mis.
-  `screening_summary`, `scope_status`) sebagai keputusan terpisah.
+- `POST /api/screenings` → `{ session, result, result_status, duplicate? }`,
+  `result` exact contract atau `null`; `result_status` =
+  `available | not_recorded | unavailable`.
+- `GET /api/screenings/:id` → `{ session, answers, result, result_status }`.
+- `GET /api/screenings` (list) tetap ringan; setiap item menambah
+  `has_result: boolean` yang bernilai `true` hanya bila baris hasil ada, `result`
+  non-null, dan `contract_version` saat ini didukung. Field kompak tambahan
+  tidak diikutsertakan pada tahap ini.
 - `GET /api/admin/screenings/:id` membaca `result` penuh dan tetap melalui
-  `withAdminAudit`.
+  `withAdminAudit`; `result_status` juga dikembalikan. Kolom legacy tidak
+  ditampilkan sebagai hasil klinis.
 
 ### 10.5 Batas AI
 
@@ -335,10 +341,13 @@ dibuat.
 
 ### 10.7 File yang diperkirakan berubah pada tahap implementasi
 
-- `src/features/screening/questionnaire.ts` — konstanta versi engine/ruleset dan
-  adapter submission → `QuestionnaireAnswers` (atau reuse `answersFromRows`).
-- `src/features/screening/rule-engine.ts` — ekspor versi + runtime guard hasil.
-- `src/features/screening/api.ts` — tipe `result`, `has_result`.
+- `src/features/screening/version.ts` (baru) — `ENGINE_VERSION`,
+  `RULESET_VERSION`, `RESULT_CONTRACT_VERSION`.
+- `src/features/screening/result-contract.ts` (baru) — runtime validator hasil +
+  status baca (`available`/`not_recorded`/`unavailable`).
+- `src/features/screening/questionnaire.ts` — adapter submission →
+  `QuestionnaireAnswers` (atau reuse `answersFromRows`).
+- `src/features/screening/api.ts` — tipe `result`, `result_status`, `has_result`.
 - `src/pages/ScreeningPage.tsx`, `ScreeningDetailPage.tsx`,
   `ScreeningHistoryPage.tsx` — render hasil dan fallback sesi lama.
 - komponen hasil baru di `src/features/screening/` (mis. `ResultSummary.tsx`).
@@ -350,22 +359,133 @@ dibuat.
 
 ### 10.8 Urutan implementasi yang disarankan
 
-1. Versi engine/ruleset + adapter + runtime guard + unit test murni (tanpa DB).
+1. `version.ts` + adapter submission + runtime guard hasil + unit test murni
+   (tanpa DB).
 2. Migration additive + RPC atomik baru + grant + skenario RLS PGlite.
 3. Integrasi backend POST (hitung + simpan + respons), duplicate path, detail,
    list, admin.
 4. Integrasi frontend completion/detail/riwayat + wording non-diagnostik.
 5. Runtime test (mock Supabase) + regression penuh + docs final.
 
-### 10.9 Blocker dan keputusan terbuka
+Status Stage 6.4.5: langkah 1–3 dan runtime test backend selesai; langkah 4
+(frontend) belum. Verifikasi Supabase nyata juga belum.
 
-- Skema `screening_results` harus dimigrasikan; tanpa itu kontrak tidak dapat
-  disimpan utuh.
-- Nama/format versi engine dan ruleset belum ditetapkan dan harus menggantikan
-  `RULESET_VERSION_PENDING`.
-- Kebijakan sesi lama tanpa hasil: tampilkan sebagai legacy atau backfill
-  (butuh keputusan produk/klinis).
-- Bentuk respons list (ringan vs membawa `result`) belum diputuskan.
-- Perilaku retry bila engine berubah antar-pengiriman ulang: first-write-wins
-  diusulkan, perlu konfirmasi.
+### 10.9 Keputusan yang dibekukan
+
+- Migrasi additive; `result`/`contract_version`/`ruleset_version` nullable untuk
+  baris lama, wajib non-null untuk hasil baru (dijaga RPC).
+- Versi: `hemosys-engine/1.0.0`, `hemosys-ruleset/1.0.0`,
+  `hemosys-result/1.0`.
+- Sesi lama tanpa hasil: `result:null`, `result_status=not_recorded`; tanpa
+  backfill.
+- List riwayat: `has_result` cukup; tidak membawa hasil penuh.
+- Retry: first-write-wins; hasil dan versi asli dipertahankan.
+- Lapisan database (kolom + RPC 0009) diterapkan pada Stage 6.4.4; API/frontend
+  belum.
 - Integrasi ini tetap `PENDING_CLINICAL_REVIEW`; tidak ada klaim validasi klinis.
+
+### 10.10 Kontrak final Stage 6.4.2
+
+**Versi (dibekukan)**
+
+| Konstanta | Nilai | Cakupan | Naik bila |
+|---|---|---|---|
+| `QUESTIONNAIRE_VERSION` | `1.1` | Instrumen SIRANI | redaksi/opsi/urutan berubah |
+| `ENGINE_VERSION` | `hemosys-engine/1.0.0` | Implementasi evaluator deterministik | patch: refactor tanpa perubahan output; minor: aturan/keluaran baru; major: perubahan kontrak evaluator |
+| `RULESET_VERSION` | `hemosys-ruleset/1.0.0` | Kondisi + ambang aturan | patch: wording/dokumentasi; minor: aturan baru tanpa mengubah hasil lama; major: ambang/kondisi/finding berubah |
+| `RESULT_CONTRACT_VERSION` | `hemosys-result/1.0` | Struktur hasil terserialisasi | minor: field opsional/enum baru; major: field/enum dihapus, diganti, atau berubah makna |
+
+`RULESET_VERSION_PENDING = '0.0-pending'` hanya untuk data historis; tidak
+dipakai untuk submit baru. Versi historis tidak ditulis ulang.
+
+**Struktur JSONB** — `screening_results.result` menyimpan exact
+`ScreeningResult` tanpa metadata versi di dalam JSON. Contoh:
+
+```json
+{
+  "scope_status": "in_scope",
+  "data_status": "ready",
+  "screening_summary": "findings_reported",
+  "hb_assessment": "below_reference_mild",
+  "pregnancy_status": "not_assessed",
+  "findings": ["reported_frequent_fatigue"],
+  "consistency_warnings": [],
+  "follow_up": "discuss_with_health_worker"
+}
+```
+
+Semua 8 field wajib ada. `out_of_scope` memakai
+`data_status=not_assessed`, `screening_summary=not_applicable`,
+`hb_assessment=not_assessed`, `follow_up=not_applicable`, findings/warnings
+kosong. Runtime validator bawaan `hemosys-result/1.0` memvalidasi enum dan
+kombinasi scope; versi lama/tidak dikenal → `result_status=unavailable` dan
+`result:null`. Future minor contract: pembaca boleh mengabaikan field tambahan
+yang tidak dikenal selama semua field wajib `1.0` valid; major berbeda =
+`unavailable`.
+
+**RPC (`submit_screening_with_result`)** — diterapkan di migrasi 0009.
+
+Argumen:
+`p_user_id uuid, p_questionnaire_version text, p_ruleset_version text,
+p_client_request_id uuid, p_answers jsonb, p_engine_version text,
+p_contract_version text, p_result jsonb` → `uuid` (session id).
+
+Semantics:
+
+- Validasi argumen wajib non-null; `p_answers` wajib object dengan `rows` array
+  berisi object baris jawaban; `p_result` object; `p_contract_version` wajib
+  persis `hemosys-result/1.0`; struktur/enum/kode finding-warning dan kombinasi
+  scope divalidasi di database. RPC menolak payload/versi tidak valid sebelum
+  menulis apa pun.
+- Insert sesi `submitted` `on conflict (user_id, client_request_id) do nothing`;
+  bila baris baru, insert jawaban + `screening_results`
+  (`engine_version`, `ruleset_version`, `contract_version`, `result`).
+- Bila konflik (retry): tidak menulis jawaban/hasil baru; mengembalikan session
+  id yang ada. Hasil + versi pertama dipertahankan meski engine berubah.
+- Jika sesi lama tanpa hasil: retry tidak membuat hasil (tanpa backfill).
+- Transactional: kegagalan insert hasil membatalkan sesi + jawaban.
+- EXECUTE wrapper hanya `service_role`; `anon`/`authenticated` ditolak; fungsi
+  `private.*` baru tidak di-grant langsung; RPC lama tetap ada dan tidak
+  berubah; `service_role` tetap tanpa INSERT/UPDATE langsung ke
+  `screening_results`.
+
+**Error matrix**
+
+| Kondisi | HTTP/efek | Catatan |
+|---|---|---|
+| Payload/key tidak valid | `400` generik | tidak ada tulis |
+| Validasi jawaban gagal | `400` generik | tidak ada tulis |
+| Engine/validator hasil gagal sebelum RPC | `500` generik | tidak ada sesi parsial |
+| RPC/DB gagal | `500` generik | transaksi rollback |
+| Submit ulang | `200`, `duplicate:true`; hasil asli | first-write-wins |
+| Sesi lama tanpa hasil | `200`, `result:null`, `not_recorded` | tanpa backfill |
+| Kontrak historis tidak didukung/rusak | `200`, `result:null`, `unavailable` | log teknis tanpa data kesehatan |
+| Tanpa token/validasi token gagal | `401` | |
+| Sesi bukan milik pengguna | `404` | tidak membocorkan keberadaan |
+
+Tidak ada pesan error/log yang memuat jawaban, Hb, atau `result`.
+
+### 10.11 Presentasi hasil di frontend (Stage 6.4.6)
+
+Frontend hanya menampilkan `result` yang sudah divalidasi backend. Tidak ada
+`evaluateScreening()` atau aturan klinis di browser.
+
+- `src/features/screening/ScreeningResultView.tsx` menampilkan hasil
+  `available`: ringkasan, kualitas data, Hb, findings, warnings, dan follow-up
+  dengan bahasa non-diagnostik. Kode finding/warning dipetakan ke label aman;
+  kode tak dikenal mendapat penjelasan generik, bukan makna klinis baru.
+- `out_of_scope` ditampilkan sebagai pesan administratif saja tanpa Hb/temuan/
+  follow-up klinis.
+- Status:
+  - `available` → `ScreeningResultView`.
+  - `not_recorded` → pesan bahwa sesi tidak memiliki hasil tersimpan; tidak
+    dihitung ulang.
+  - `unavailable` → pesan aman bahwa hasil tersimpan tidak dapat ditampilkan;
+    tidak membocorkan detail validator/JSON.
+- Halaman completion menampilkan hasil yang dikembalikan server, termasuk
+  respons `duplicate` (hasil tersimpan pertama).
+- Riwayat memakai `has_result` dan tidak mengambil JSON hasil penuh per item.
+- Detail memuat hasil `available`, atau status `not_recorded`/`unavailable`,
+  serta tetap menampilkan riwayat jawaban.
+- Tidak ada UI admin layar hasil; endpoint admin tetap backend-only dan
+  `explanation` masih `null`.

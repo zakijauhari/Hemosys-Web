@@ -117,20 +117,34 @@ function fillRequiredAnswers() {
   goNext('Tinjau jawaban')
 }
 
-function successResponse() {
+const availableResult = {
+  scope_status: 'in_scope',
+  data_status: 'ready',
+  screening_summary: 'findings_reported',
+  hb_assessment: 'at_or_above_reference',
+  pregnancy_status: 'not_assessed',
+  findings: ['reported_frequent_fatigue'],
+  consistency_warnings: [],
+  follow_up: 'discuss_with_health_worker',
+}
+
+function successResponse(overrides: Record<string, unknown> = {}) {
   return {
     ok: true,
-    status: 201,
+    status: overrides.duplicate ? 200 : 201,
     json: async () => ({
       session: {
         id: 'sess-001',
         status: 'submitted',
         questionnaire_code: 'SIRANI',
         questionnaire_version: '1.1',
-        ruleset_version: '0.0-pending',
+        ruleset_version: 'hemosys-ruleset/1.0.0',
         submitted_at: '2026-12-14T00:00:00.000Z',
         created_at: '2026-12-14T00:00:00.000Z',
       },
+      result: null,
+      result_status: 'not_recorded',
+      ...overrides,
     }),
   } as unknown as Response
 }
@@ -256,6 +270,89 @@ describe('halaman kuesioner', () => {
     expect(storageSpy).not.toHaveBeenCalled()
   })
 
+  it('menampilkan hasil yang dikembalikan server setelah berhasil', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(
+        successResponse({ result_status: 'available', result: availableResult }),
+      )
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Ringkasan skrining' }),
+    ).toBeTruthy()
+    expect(screen.getByText(/sering merasa cepat lelah/)).toBeTruthy()
+    expect(screen.getByText(/Diskusikan keluhan atau hasil ini/)).toBeTruthy()
+  })
+
+  it('menampilkan hasil tersimpan saat respons duplicate', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      successResponse({
+        duplicate: true,
+        result_status: 'available',
+        result: availableResult,
+      }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(
+      await screen.findByText(/hasil yang tersimpan sebelumnya/),
+    ).toBeTruthy()
+    expect(
+      screen.getByRole('heading', { name: 'Ringkasan skrining' }),
+    ).toBeTruthy()
+  })
+
+  it('menampilkan status not_recorded tanpa menghitung ulang', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(successResponse({ result_status: 'not_recorded' }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(await screen.findByText('Hasil tidak tersedia')).toBeTruthy()
+    expect(
+      screen.getByText(/tidak memiliki hasil skrining tersimpan/),
+    ).toBeTruthy()
+    expect(screen.queryByText('Ringkasan skrining')).toBeNull()
+  })
+
+  it('menampilkan status unavailable dengan aman', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(successResponse({ result_status: 'unavailable' }))
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage(demoSession)
+
+    fillRequiredAnswers()
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Selesaikan peninjauan' }),
+    )
+
+    expect(await screen.findByText('Hasil tidak tersedia')).toBeTruthy()
+    expect(
+      screen.getByText(/tidak dapat ditampilkan saat ini/),
+    ).toBeTruthy()
+    expect(screen.queryByText('Ringkasan skrining')).toBeNull()
+  })
+
   it('mencegah pengiriman ganda saat penyimpanan berlangsung', async () => {
     let resolveFetch: (value: Response) => void = () => undefined
     const fetchMock = vi.fn(
@@ -310,6 +407,13 @@ describe('halaman kuesioner', () => {
       await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
     ).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledTimes(2)
+    const firstBody = JSON.parse(
+      String((fetchMock.mock.calls[0][1] as RequestInit).body),
+    ) as { client_request_id: string }
+    const secondBody = JSON.parse(
+      String((fetchMock.mock.calls[1][1] as RequestInit).body),
+    ) as { client_request_id: string }
+    expect(secondBody.client_request_id).toBe(firstBody.client_request_id)
   })
 
   it('menampilkan isian parsial Q19 dan Q20 di halaman tinjauan', () => {

@@ -92,9 +92,11 @@ Server memeriksa bahwa setiap `finding_code` berasal dari input dan semua `educa
 ### 9.1 Aturan skrining
 `docs/HEMOSYS_SCREENING_RULES.md` masih **1.0-draft, belum disetujui klinis**.
 Tidak ditemukan skor, bobot, kategori risiko, ambang Hb, atau katalog tindak
-lanjut final. `RULESET_VERSION_PENDING = '0.0-pending'`; belum ada rule engine
-yang menulis `screening_results`. Flag deskriptif di dokumen juga belum
-disetujui untuk implementasi. Bagian ini tetap **BLOCKED**.
+lanjut final. Sejak Stage 6.4.5, backend menulis `screening_results` memakai
+`hemosys-engine/1.0.0`, `hemosys-ruleset/1.0.0`, dan
+`hemosys-result/1.0`; `RULESET_VERSION_PENDING` hanya untuk data historis.
+TokenHarbor tetap tidak terhubung dan bagian AI tetap **BLOCKED** sampai kontrak
+penjelasan disetujui.
 
 ### 9.2 Fondasi yang diimplementasikan
 - Interface provider-netral `functions/api/ai/_lib/provider.ts`.

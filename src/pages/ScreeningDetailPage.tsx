@@ -15,6 +15,10 @@ import {
   type ScreeningDetailResponse,
 } from '../features/screening/api'
 import {
+  ScreeningResultStatusNotice,
+  ScreeningResultView,
+} from '../features/screening/ScreeningResultView'
+import {
   answersFromRows,
   formatQuestionAnswer,
   getQuestion,
@@ -190,6 +194,18 @@ export function ScreeningDetailPage() {
             description={`Disimpan pada ${formatDate(detail.session.submitted_at)}. HEMOSYS tidak menampilkan interpretasi atau kategori risiko.`}
             badge={<Badge tone="neutral">Hanya milikmu</Badge>}
           />
+
+          {detail.result_status === 'available' && detail.result ? (
+            <ScreeningResultView result={detail.result} />
+          ) : (
+            <ScreeningResultStatusNotice
+              status={
+                detail.result_status === 'unavailable'
+                  ? 'unavailable'
+                  : 'not_recorded'
+              }
+            />
+          )}
 
           <Card className="flex items-start gap-4 border-brand-200 bg-brand-50/60 p-5">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 shadow-soft">
