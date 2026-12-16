@@ -527,6 +527,37 @@ tidak berubah telah diverifikasi.
 - Total unit/component: **185 test / 23 file**; typecheck, test, build lulus.
 - Tidak ada perubahan schema, migration, RLS, staging, atau scoring/AI.
 
+### Stage 6.5.9 — Integrasi penjelasan hybrid
+
+- Unit endpoint `tests/unit/screening-explanation-endpoint.test.ts`:
+  - pemilik mendapat deterministic explanation,
+  - orchestrator sukses mengembalikan penjelasan AI,
+  - pengguna lain `404`,
+  - sesi tanpa result `409`,
+  - tanpa autentikasi `401`,
+  - orchestrator gagal → deterministic,
+  - Rule Engine result tidak berubah,
+  - respons tidak membocorkan provider/model.
+- Unit frontend `tests/unit/screening-explanation-view.test.tsx`:
+  - loading state,
+  - deterministic dan AI source indicator,
+  - pendidikan/next step ditampilkan tanpa kode `REC-*`,
+  - error server + retry,
+  - sesi tanpa penjelasan tanpa retry,
+  - struktur heading aksesibel.
+- Runtime `npm run test:runtime`:
+  - explanation tanpa token `401`,
+  - explanation pengguna lain `404`,
+  - explanation milik sendiri deterministic,
+  - sesi tanpa result `409`,
+  - detail/result tidak berubah setelah explanation.
+- Halaman completion/detail diuji dengan mock fetch yang memisahkan response
+  penjelasan; hasil Rule Engine tetap tampil saat penjelasan error.
+- Regression: `npm test`, `npm run typecheck`, `npm run build`, dan
+  `npm run test:runtime`.
+- Belum diuji: live health data, screen reader manual, dan persistensi
+  penjelasan.
+
 ## 8. Regression dan Release Gate
 
 Setiap perubahan questionnaire mapping, ruleset, prompt, RLS, atau schema harus memicu regression test. Rilis publik hanya setelah:

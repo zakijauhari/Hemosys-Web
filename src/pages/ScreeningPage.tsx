@@ -21,6 +21,7 @@ import {
   ScreeningApiError,
   type CreatedScreeningResponse,
 } from '../features/screening/api'
+import { ScreeningExplanationView } from '../features/screening/ScreeningExplanationView'
 import {
   ScreeningResultStatusNotice,
   ScreeningResultView,
@@ -577,9 +578,11 @@ function ReviewStep({
 function CompletionView({
   onReview,
   response,
+  token,
 }: {
   onReview: () => void
   response: CreatedScreeningResponse | null
+  token: string | null
 }) {
   const result = response?.result ?? null
   const resultStatus = response?.result_status ?? 'not_recorded'
@@ -615,9 +618,17 @@ function CompletionView({
           </p>
         </Card>
 
-        <div className="mt-6">
+        <div className="mt-6 space-y-5">
           {resultStatus === 'available' && result ? (
-            <ScreeningResultView result={result} />
+            <>
+              <ScreeningResultView result={result} />
+              {token && response ? (
+                <ScreeningExplanationView
+                  token={token}
+                  screeningId={response.session.id}
+                />
+              ) : null}
+            </>
           ) : (
             <ScreeningResultStatusNotice
               status={resultStatus === 'unavailable' ? 'unavailable' : 'not_recorded'}
@@ -791,7 +802,13 @@ export function ScreeningPage() {
   }
 
   if (completed) {
-    return <CompletionView onReview={handleReviewAgain} response={savedResponse} />
+    return (
+      <CompletionView
+        onReview={handleReviewAgain}
+        response={savedResponse}
+        token={session?.access_token ?? null}
+      />
+    )
   }
 
   return (

@@ -149,6 +149,36 @@ function successResponse(overrides: Record<string, unknown> = {}) {
   } as unknown as Response
 }
 
+function explanationResponse(): Response {
+  return {
+    ok: true,
+    status: 200,
+    json: async () => ({
+      explanation_source: 'deterministic',
+      summary: 'Ringkasan penjelasan otomatis.',
+      findings_explained: [
+        {
+          finding_code: 'reported_frequent_fatigue',
+          explanation: 'Kamu melaporkan sering lelah.',
+        },
+      ],
+      education_links: ['mengenal-anemia'],
+      next_steps: ['REC-CARE-001'],
+      consistency_notes: [],
+      disclaimer: 'Hasil ini merupakan skrining awal, bukan diagnosis.',
+    }),
+  } as unknown as Response
+}
+
+function fetchWithExplanation(resultResponse: Response) {
+  return vi.fn().mockImplementation((url: string) => {
+    if (String(url).includes('/explanation')) {
+      return Promise.resolve(explanationResponse())
+    }
+    return Promise.resolve(resultResponse)
+  })
+}
+
 afterEach(() => {
   cleanup()
   vi.restoreAllMocks()
@@ -271,11 +301,9 @@ describe('halaman kuesioner', () => {
   })
 
   it('menampilkan hasil yang dikembalikan server setelah berhasil', async () => {
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValue(
-        successResponse({ result_status: 'available', result: availableResult }),
-      )
+    const fetchMock = fetchWithExplanation(
+      successResponse({ result_status: 'available', result: availableResult }),
+    )
     vi.stubGlobal('fetch', fetchMock)
     renderPage(demoSession)
 
@@ -295,7 +323,7 @@ describe('halaman kuesioner', () => {
   })
 
   it('menampilkan hasil tersimpan saat respons duplicate', async () => {
-    const fetchMock = vi.fn().mockResolvedValue(
+    const fetchMock = fetchWithExplanation(
       successResponse({
         duplicate: true,
         result_status: 'available',

@@ -1,9 +1,46 @@
 import { validateExplanationInput } from './input'
+import {
+  logMetadataSafely,
+  type AiExecutionMetadata,
+  type AiExecutionStatus,
+  type AiMetadataLogger,
+} from './metadata'
 import { validateExplanationOutput } from './output'
-import { ProviderHttpError, type ExplanationProvider } from './provider'
+import { PROMPT_VERSION } from './prompt'
+import {
+  ProviderHttpError,
+  type ExplanationProvider,
+  type ProviderResponseMetadata,
+} from './provider'
 import type { AiExplanationInput, AiExplanationOutput } from './types'
 
 const DEFAULT_TIMEOUT_MS = 8000
+
+function isAbortError(error: unknown): boolean {
+  return (
+    typeof error === 'object' &&
+    error !== null &&
+    (error as { name?: unknown }).name === 'AbortError'
+  )
+}
+
+function buildMetadata(
+  provider: ExplanationProvider,
+  responseMetadata: ProviderResponseMetadata | null,
+  status: AiExecutionStatus,
+  startedAt: number,
+): AiExecutionMetadata {
+  return {
+    provider: provider.id,
+    requested_model: provider.requestedModel ?? null,
+    returned_model: responseMetadata?.returnedModel ?? null,
+    prompt_version: PROMPT_VERSION,
+    status,
+    response_time_ms: Math.max(0, Date.now() - startedAt),
+    finish_reason: responseMetadata?.finishReason ?? null,
+    timestamp: new Date().toISOString(),
+  }
+}
 
 function isValidTimeout(value: unknown): value is number {
   return (
@@ -27,6 +64,7 @@ export interface RunExplanationOptions {
   timeoutMs?: number
   allowedEducationSlugs?: ReadonlySet<string>
   allowedNextSteps?: ReadonlySet<string>
+  metadataLogger?: AiMetadataLogger
 }
 
 export type ExplanationRunResult =
@@ -65,6 +103,8 @@ export async function runExplanation(
 
   const input: AiExplanationInput = inputValidation.value
   const timeoutMs = resolveTimeoutMs(options.provider, options.timeoutMs)
+  const startedAt = Date.now()
+  let responseMetadata: ProviderResponseMetadata | null = null
 
   const controller = new AbortController()
   let timedOut = false
@@ -81,10 +121,21 @@ export async function runExplanation(
   let rawOutput: unknown
   try {
     rawOutput = await Promise.race([
-      options.provider.generate(input, controller.signal),
+      options.provider.generate(input, controller.signal, (metadata) => {
+        responseMetadata = metadata
+      }),
       timeout,
     ])
   } catch (error) {
+    const status: AiExecutionStatus = timedOut
+      ? 'timeout'
+      : isAbortError(error)
+        ? 'aborted'
+        : 'provider_error'
+    logMetadataSafely(
+      options.metadataLogger,
+      buildMetadata(options.provider, responseMetadata, status, startedAt),
+    )
     return {
       ok: false,
       reason: timedOut ? 'timeout' : 'provider_error',
@@ -101,6 +152,15 @@ export async function runExplanation(
     allowedNextSteps: options.allowedNextSteps,
   })
   if (!outputValidation.ok) {
+    logMetadataSafely(
+      options.metadataLogger,
+      buildMetadata(
+        options.provider,
+        responseMetadata,
+        'invalid_output',
+        startedAt,
+      ),
+    )
     return {
       ok: false,
       reason: 'invalid_output',
@@ -108,6 +168,10 @@ export async function runExplanation(
     }
   }
 
+  logMetadataSafely(
+    options.metadataLogger,
+    buildMetadata(options.provider, responseMetadata, 'success', startedAt),
+  )
   return {
     ok: true,
     output: outputValidation.value,

@@ -635,6 +635,79 @@ try {
     assert.equal(payload.includes('reported_frequent'), false)
   })
 
+  await test('screening explanation tanpa token => 401', async () => {
+    const response = await call(`/api/screenings/${screeningA}/explanation`, {
+      method: 'POST',
+    })
+    assert.equal(response.status, 401)
+  })
+
+  await test('screening explanation pengguna lain => 404', async () => {
+    const otherId = mock.state.sessions[0].id
+    const response = await call(`/api/screenings/${otherId}/explanation`, {
+      method: 'POST',
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 404)
+  })
+
+  await test('screening explanation milik sendiri => deterministic', async () => {
+    const response = await call(`/api/screenings/${screeningA}/explanation`, {
+      method: 'POST',
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 200)
+    assert.equal(response.data.explanation_source, 'deterministic')
+    assert.equal(typeof response.data.summary, 'string')
+    assert.ok(Array.isArray(response.data.findings_explained))
+    assert.ok(Array.isArray(response.data.education_links))
+    assert.ok(Array.isArray(response.data.next_steps))
+    assert.equal(
+      response.data.disclaimer,
+      'Hasil ini merupakan skrining awal, bukan diagnosis.',
+    )
+    assert.equal(JSON.stringify(response.data).includes('deepseek'), false)
+    assert.equal(JSON.stringify(response.data).includes('mimo'), false)
+  })
+
+  await test('screening explanation sesi tanpa result => 409', async () => {
+    const legacyRequest = crypto.randomUUID()
+    const legacyId = crypto.randomUUID()
+    const createdAt = new Date().toISOString()
+    mock.state.sessions.push({
+      id: legacyId,
+      user_id: USER_A,
+      questionnaire_code: 'SIRANI',
+      questionnaire_version: '1.0',
+      ruleset_version: '0.0-pending',
+      status: 'submitted',
+      submitted_at: createdAt,
+      created_at: createdAt,
+      client_request_id: legacyRequest,
+    })
+
+    const response = await call(`/api/screenings/${legacyId}/explanation`, {
+      method: 'POST',
+      token: tokens.aFresh,
+    })
+    assert.equal(response.status, 409)
+  })
+
+  await test('screening explanation tidak mengubah detail/result', async () => {
+    const before = await call(`/api/screenings/${screeningA}`, {
+      token: tokens.aFresh,
+    })
+    const explanation = await call(
+      `/api/screenings/${screeningA}/explanation`,
+      { method: 'POST', token: tokens.aFresh },
+    )
+    const after = await call(`/api/screenings/${screeningA}`, {
+      token: tokens.aFresh,
+    })
+    assert.equal(explanation.status, 200)
+    assert.deepEqual(after.data, before.data)
+  })
+
   await test('admin deletion action invalid => 400 sebelum auth', async () => {
     const response = await call(`/api/admin/deletion-requests/${requestId}`, {
       method: 'POST',

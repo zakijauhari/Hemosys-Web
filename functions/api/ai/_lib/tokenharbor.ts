@@ -4,7 +4,11 @@ import {
   type TokenHarborEnv,
 } from './config'
 import { buildTokenHarborMessages } from './prompt'
-import { ProviderHttpError, type ExplanationProvider } from './provider'
+import {
+  ProviderHttpError,
+  type ExplanationProvider,
+  type ProviderResponseMetadata,
+} from './provider'
 import type { AiExplanationInput } from './types'
 
 const CHAT_COMPLETIONS_PATH = 'chat/completions'
@@ -39,6 +43,29 @@ export function parseTokenHarborResponse(payload: unknown): unknown {
   }
 }
 
+// Ambil metadata respons tanpa menyentuh konten. Nilai yang tidak tersedia
+// dibiarkan null agar tidak mengarang.
+export function extractTokenHarborResponseMetadata(
+  payload: unknown,
+): ProviderResponseMetadata {
+  if (!isRecord(payload)) {
+    return { returnedModel: null, finishReason: null }
+  }
+  const returnedModel =
+    typeof payload.model === 'string' && payload.model.trim() !== ''
+      ? payload.model
+      : null
+  const choices = payload.choices
+  const first = Array.isArray(choices) ? choices[0] : undefined
+  const finishReason =
+    isRecord(first) &&
+    typeof first.finish_reason === 'string' &&
+    first.finish_reason.trim() !== ''
+      ? first.finish_reason
+      : null
+  return { returnedModel, finishReason }
+}
+
 function endpointFor(baseUrl: string): string {
   return `${baseUrl.replace(/\/+$/, '')}/${CHAT_COMPLETIONS_PATH}`
 }
@@ -46,17 +73,20 @@ function endpointFor(baseUrl: string): string {
 export class TokenHarborProvider implements ExplanationProvider {
   readonly id = 'tokenharbor'
   readonly timeoutMs: number
+  readonly requestedModel: string
 
   constructor(
     private readonly config: TokenHarborConfig,
     private readonly fetchImpl: typeof fetch,
   ) {
     this.timeoutMs = config.timeoutMs
+    this.requestedModel = config.model
   }
 
   async generate(
     input: AiExplanationInput,
     signal: AbortSignal,
+    onResponse?: (metadata: ProviderResponseMetadata) => void,
   ): Promise<unknown> {
     const response = await this.fetchImpl(endpointFor(this.config.baseUrl), {
       method: 'POST',
@@ -87,6 +117,7 @@ export class TokenHarborProvider implements ExplanationProvider {
       return null
     }
 
+    onResponse?.(extractTokenHarborResponseMetadata(payload))
     return parseTokenHarborResponse(payload)
   }
 }

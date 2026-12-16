@@ -5,6 +5,30 @@ export interface TokenHarborEnv {
   TOKENHARBOR_TIMEOUT_MS?: string
 }
 
+// Berdasarkan Stage 6.5.8A: DeepSeek lebih stabil secara struktural dan latensi.
+export const DEFAULT_PRIMARY_MODEL = 'deepseek-v4.1-flash:free'
+export const DEFAULT_SECONDARY_MODEL = 'mimo-v2.6-flash:free'
+const DEFAULT_ORCHESTRATOR_TIMEOUT_MS = 20000
+
+export interface AiOrchestratorEnv extends TokenHarborEnv {
+  TOKENHARBOR_PRIMARY_MODEL?: string
+  TOKENHARBOR_SECONDARY_MODEL?: string
+  TOKENHARBOR_PRIMARY_TIMEOUT_MS?: string
+  TOKENHARBOR_SECONDARY_TIMEOUT_MS?: string
+  AI_EXPLANATION_ENABLED?: string
+}
+
+export interface AiOrchestratorConfig {
+  enabled: boolean
+  primary: TokenHarborConfig
+  secondary: TokenHarborConfig | null
+  secondaryError?: string
+}
+
+export type AiOrchestratorConfigResult =
+  | { ok: true; config: AiOrchestratorConfig }
+  | { ok: false; error: string; missing?: string[] }
+
 export interface TokenHarborConfig {
   apiKey: string
   baseUrl: string
@@ -74,3 +98,98 @@ export function readTokenHarborConfig(
     },
   }
 }
+
+function parseOrchestratorTimeout(
+  raw: string | undefined,
+  fallback: string | undefined,
+): number | null {
+  const value = Number(
+    (raw ?? fallback ?? String(DEFAULT_ORCHESTRATOR_TIMEOUT_MS)).trim(),
+  )
+  if (
+    !Number.isInteger(value) ||
+    value < MIN_TIMEOUT_MS ||
+    value > MAX_TIMEOUT_MS
+  ) {
+    return null
+  }
+  return value
+}
+
+// Membaca konfigurasi orkestrator tanpa menimpa konfigurasi lama. Model
+// primary/secondary memiliki default gratis yang ditetapkan untuk stage ini.
+export function readAiOrchestratorConfig(
+  env: AiOrchestratorEnv,
+): AiOrchestratorConfigResult {
+  const primaryModel =
+    env.TOKENHARBOR_PRIMARY_MODEL?.trim() || DEFAULT_PRIMARY_MODEL
+
+  const secondaryRaw = env.TOKENHARBOR_SECONDARY_MODEL
+  const secondaryModel =
+    secondaryRaw === undefined
+      ? DEFAULT_SECONDARY_MODEL
+      : secondaryRaw.trim()
+
+  const primaryTimeout = parseOrchestratorTimeout(
+    env.TOKENHARBOR_PRIMARY_TIMEOUT_MS,
+    env.TOKENHARBOR_TIMEOUT_MS,
+  )
+  if (primaryTimeout === null) {
+    return {
+      ok: false,
+      error: `TOKENHARBOR_PRIMARY_TIMEOUT_MS harus ${MIN_TIMEOUT_MS}-${MAX_TIMEOUT_MS} ms.`,
+    }
+  }
+
+  const secondaryTimeout = parseOrchestratorTimeout(
+    env.TOKENHARBOR_SECONDARY_TIMEOUT_MS,
+    env.TOKENHARBOR_TIMEOUT_MS,
+  )
+  if (secondaryTimeout === null) {
+    return {
+      ok: false,
+      error: `TOKENHARBOR_SECONDARY_TIMEOUT_MS harus ${MIN_TIMEOUT_MS}-${MAX_TIMEOUT_MS} ms.`,
+    }
+  }
+
+  const primaryResult = readTokenHarborConfig({
+    ...env,
+    TOKENHARBOR_MODEL: primaryModel,
+    TOKENHARBOR_TIMEOUT_MS: String(primaryTimeout),
+  })
+  if (!primaryResult.ok) {
+    return {
+      ok: false,
+      error: primaryResult.error ?? 'Konfigurasi primary tidak valid.',
+      missing: primaryResult.missing,
+    }
+  }
+
+  let secondary: TokenHarborConfig | null = null
+  let secondaryError: string | undefined
+  if (secondaryModel) {
+    const secondaryResult = readTokenHarborConfig({
+      ...env,
+      TOKENHARBOR_MODEL: secondaryModel,
+      TOKENHARBOR_TIMEOUT_MS: String(secondaryTimeout),
+    })
+    if (secondaryResult.ok) {
+      secondary = secondaryResult.config
+    } else {
+      secondaryError =
+        secondaryResult.error ?? 'Konfigurasi secondary tidak valid.'
+    }
+  }
+
+  return {
+    ok: true,
+    config: {
+      enabled: env.AI_EXPLANATION_ENABLED?.trim().toLowerCase() === 'true',
+      primary: primaryResult.config,
+      secondary,
+      ...(secondaryError ? { secondaryError } : {}),
+    },
+  }
+}
+
+export const ORCHESTRATOR_DEFAULT_TIMEOUT_MS = DEFAULT_ORCHESTRATOR_TIMEOUT_MS

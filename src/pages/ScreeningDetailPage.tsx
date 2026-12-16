@@ -14,6 +14,7 @@ import {
   type ScreeningAnswerRow,
   type ScreeningDetailResponse,
 } from '../features/screening/api'
+import { ScreeningExplanationView } from '../features/screening/ScreeningExplanationView'
 import {
   ScreeningResultStatusNotice,
   ScreeningResultView,
@@ -196,7 +197,15 @@ export function ScreeningDetailPage() {
           />
 
           {detail.result_status === 'available' && detail.result ? (
-            <ScreeningResultView result={detail.result} />
+            <>
+              <ScreeningResultView result={detail.result} />
+              {token ? (
+                <ScreeningExplanationView
+                  token={token}
+                  screeningId={detail.session.id}
+                />
+              ) : null}
+            </>
           ) : (
             <ScreeningResultStatusNotice
               status={

@@ -149,3 +149,31 @@ export function getScreening(
     token,
   )
 }
+
+export type ExplanationSource = 'ai' | 'deterministic'
+
+export interface ScreeningExplanationFinding {
+  finding_code: string
+  explanation: string
+}
+
+export interface ScreeningExplanationResponse {
+  explanation_source: ExplanationSource
+  summary: string
+  findings_explained: ScreeningExplanationFinding[]
+  education_links: string[]
+  next_steps: string[]
+  consistency_notes: string[]
+  disclaimer: string
+}
+
+export function getScreeningExplanation(
+  token: string,
+  id: string,
+): Promise<ScreeningExplanationResponse> {
+  return request<ScreeningExplanationResponse>(
+    `/api/screenings/${encodeURIComponent(id)}/explanation`,
+    { method: 'POST' },
+    token,
+  )
+}

@@ -503,3 +503,33 @@ Verifikasi Stage 6.4.7:
   wording `not_recorded` dibuat netral (bukan hanya "sesi lama").
 - Belum dilakukan: uji screen reader manual, zoom/reflow manual, dan uji
   perangkat fisik. Automated axe tidak tersedia di dependensi proyek.
+
+## 11. Hybrid Explanation Integration (Stage 6.5.9)
+
+Alur:
+
+1. Frontend meminta `POST /api/screenings/:id/explanation` dengan token sesi.
+2. Backend memverifikasi auth dan ownership, lalu membaca `screening_results`
+   yang tersimpan.
+3. `ScreeningResult` divalidasi memakai kontrak `hemosys-result/1.0`; Rule
+   Engine tidak dihitung ulang.
+4. Deterministic explanation dibangun lebih dulu sebagai baseline.
+5. Jika `AI_EXPLANATION_ENABLED=true` **dan** privacy gate mengizinkan,
+   orkestrator mencoba DeepSeek lalu MiMo. Default privacy gate menolak.
+6. Kegagalan apa pun → deterministic explanation.
+7. Frontend menampilkan penjelasan di halaman detail dan completion tanpa
+   menyembunyikan hasil Rule Engine.
+
+Komponen:
+- `functions/api/screenings/[id]/explanation.ts`
+- `src/features/screening/ScreeningExplanationView.tsx`
+- `src/features/screening/explanation-display.ts`
+- `getScreeningExplanation()` di `src/features/screening/api.ts`
+
+Batasan:
+- Tidak ada persistensi penjelasan dan tidak ada migration.
+- AI tetap nonaktif secara default; free route tidak boleh menerima data
+  kesehatan nyata.
+- `explanation_source` ditampilkan; metadata provider/model tidak diekspos ke
+  frontend.
+- Endpoint mengembalikan `409` untuk sesi tanpa hasil valid.

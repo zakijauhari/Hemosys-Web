@@ -152,3 +152,21 @@ Dampak penghapusan: cascade `auth.users` menghapus profil, role, consent, sesi/j
 - [ ] Data anak dan penggunaan provider eksternal ditinjau secara hukum/institusi.
 - [ ] Kebijakan retensi dan backup disahkan.
 - [ ] Penanganan insiden ditetapkan.
+
+## 11. Hybrid Explanation Endpoint (Stage 6.5.9)
+
+- `POST /api/screenings/:id/explanation` wajib token valid dan memverifikasi
+  ownership lewat `screening_sessions.user_id`.
+- `user_id`, provider, dan model tidak dapat dipilih dari frontend.
+- Endpoint hanya membaca `screening_results`; tidak menulis database dan tidak
+  mengubah Rule Engine result.
+- Privacy gate default **menolak**; AI tidak aktif secara default.
+- API key TokenHarbor tetap hanya di backend. Respons endpoint tidak memuat
+  provider/model/metadata internal.
+- Frontend hanya menerima ringkasan, findings explanation, education links,
+  next steps, consistency notes, disclaimer, dan `explanation_source`.
+- Loading/error state tidak menyembunyikan hasil skrining.
+- Tidak ada raw prompt/response AI yang disimpan atau dicatat.
+- Free route TokenHarbor tidak boleh dipakai untuk data kesehatan nyata.
+- Uji yang tersedia memakai mock provider dan synthetic fixture; belum ada
+  persetujuan untuk data kesehatan nyata.

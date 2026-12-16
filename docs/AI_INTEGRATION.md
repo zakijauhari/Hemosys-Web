@@ -132,3 +132,26 @@ Variables/Secrets, bukan `VITE_*`, source, atau Git.
 - Kontrak TokenHarbor resmi (endpoint, model, auth header, format, timeout,
   rate limit, retensi) sebelum adapter HTTP dan endpoint AI.
 - Evaluasi semantik output (diagnosis/dosis/kategori) setelah wording approved.
+
+## 10. Stage 6.5.9 — Integrasi Backend dan Frontend
+
+- Endpoint: `POST /api/screenings/:id/explanation`.
+  - Wajib autentikasi dan ownership; `user_id` selalu dari token.
+  - Hanya membaca `screening_results` yang sudah tersimpan; Rule Engine tidak
+    dihitung ulang.
+  - Hasil `not_recorded`/`unavailable` dijawab `409`; bukan interpretasi klinis.
+- Orkestrator dipanggil dengan privacy gate default **menolak**. AI tidak pernah
+  dipaksa aktif di endpoint ini.
+- Urutan: deterministic dibangun lebih dulu → primary (DeepSeek) → secondary
+  (MiMo) → deterministic. Kegagalan konfigurasi/provider mengembalikan
+  deterministic tanpa menghilangkan hasil.
+- Respons frontend hanya memuat `explanation_source`, ringkasan,
+  findings, education links, next steps, consistency notes, dan disclaimer.
+  Provider/model/metadata internal tidak dikirim.
+- Frontend menampilkan sumber secara transparan: `ai` = “Dibuat dengan bantuan
+  AI”; `deterministic` = “Penjelasan otomatis”. Kode internal `REC-*` dipetakan
+  ke label tema katalog; slug edukasi dipetakan ke artikel.
+- Loading/error tidak menyembunyikan hasil Rule Engine; retry hanya untuk error
+  sementara (0/5xx).
+- Belum diuji: live health data, rate limit produksi, audit persistence, dan
+  penilaian klinis atas kualitas kalimat AI.

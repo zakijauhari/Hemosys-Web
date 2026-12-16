@@ -44,6 +44,7 @@ function validOutput() {
 function completion(content: unknown, finishReason = 'stop'): Response {
   return new Response(
     JSON.stringify({
+      model: 'mimo-v2.6-flash',
       choices: [
         {
           message: {
@@ -140,6 +141,22 @@ describe('TokenHarborProvider', () => {
     expect(body.messages[1]?.content).toContain(
       '"follow_up":"discuss_with_health_worker"',
     )
+  })
+
+  it('melaporkan requested/returned model dan finish reason', async () => {
+    const { fetchImpl } = createFetch(async () => completion(validOutput()))
+    const provider = new TokenHarborProvider(config(), fetchImpl)
+    const captured: Array<{
+      returnedModel: string | null
+      finishReason: string | null
+    }> = []
+    await provider.generate(input, new AbortController().signal, (metadata) => {
+      captured.push(metadata)
+    })
+    expect(provider.requestedModel).toBe('deepseek-v4.1-flash')
+    expect(captured).toEqual([
+      { returnedModel: 'mimo-v2.6-flash', finishReason: 'stop' },
+    ])
   })
 
   it('meneruskan TOKENHARBOR_TIMEOUT_MS ke timer runExplanation', async () => {

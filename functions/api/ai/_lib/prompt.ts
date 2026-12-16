@@ -1,6 +1,8 @@
 import { REQUIRED_DISCLAIMER } from './output'
 import type { AiExplanationInput } from './types'
 
+export const PROMPT_VERSION = 'hemosys-ai-prompt/1.0.0'
+
 export interface TokenHarborMessage {
   role: 'system' | 'user'
   content: string
