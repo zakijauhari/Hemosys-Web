@@ -13,6 +13,7 @@ const service = vi.hoisted(() => ({
   requestSignIn: vi.fn(),
   requestSignUp: vi.fn(),
   requestSignOut: vi.fn(),
+  requestResendConfirmation: vi.fn(),
   requestPasswordReset: vi.fn(),
   requestPasswordUpdate: vi.fn(),
 }))

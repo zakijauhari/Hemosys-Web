@@ -10,15 +10,18 @@ import type { AuthSession } from '@supabase/supabase-js'
 import {
   getPasswordResetErrorMessage,
   getPasswordUpdateErrorMessage,
+  getResendErrorMessage,
   getSignInErrorMessage,
   getSignOutErrorMessage,
   getSignUpErrorMessage,
+  isEmailNotConfirmed,
 } from './auth-errors'
 import { AuthContext } from './auth-context'
 import {
   readInitialSession,
   requestPasswordReset as requestPasswordResetService,
   requestPasswordUpdate,
+  requestResendConfirmation as requestResendConfirmationService,
   requestSignIn,
   requestSignOut,
   requestSignUp,
@@ -95,7 +98,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     try {
       const { session, error } = await requestSignIn(input)
       if (error || !session) {
-        return { ok: false, message: getSignInErrorMessage(error) }
+        return {
+          ok: false,
+          message: getSignInErrorMessage(error),
+          ...(isEmailNotConfirmed(error) ? { unconfirmed: true } : {}),
+        }
       }
 
       if (isMounted.current) {
@@ -173,16 +180,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [],
   )
 
+  const resendConfirmation = useCallback(
+    async (email: string): Promise<AuthActionResult> => {
+      try {
+        const { error } = await requestResendConfirmationService(email)
+        if (error) {
+          return { ok: false, message: getResendErrorMessage(error) }
+        }
+        return { ok: true }
+      } catch (error) {
+        return { ok: false, message: getResendErrorMessage(error) }
+      }
+    },
+    [],
+  )
+
   const value = useMemo(
     () => ({
       ...state,
       signIn,
       signUp,
+      resendConfirmation,
       signOut,
       requestPasswordReset,
       updatePassword,
     }),
-    [state, signIn, signUp, signOut, requestPasswordReset, updatePassword],
+    [
+      state,
+      signIn,
+      signUp,
+      resendConfirmation,
+      signOut,
+      requestPasswordReset,
+      updatePassword,
+    ],
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>

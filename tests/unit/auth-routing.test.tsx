@@ -14,6 +14,7 @@ const service = vi.hoisted(() => ({
   requestSignIn: vi.fn(),
   requestSignUp: vi.fn(),
   requestSignOut: vi.fn(),
+  requestResendConfirmation: vi.fn(),
 }))
 
 vi.mock('../../src/features/auth/auth-service', () => service)

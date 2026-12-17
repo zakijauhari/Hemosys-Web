@@ -28,12 +28,14 @@ const initialValues: RegisterValues = {
 export function RegisterPage() {
   useDocumentTitle('Daftar - SIRANI')
 
-  const { signUp } = useAuth()
+  const { signUp, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const [values, setValues] = useState<RegisterValues>(initialValues)
   const [errors, setErrors] = useState<RegisterErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
   const [confirmationEmail, setConfirmationEmail] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
 
@@ -97,6 +99,19 @@ export function RegisterPage() {
     navigate('/consent', { replace: true })
   }
 
+  async function handleResend() {
+    if (!confirmationEmail) return
+    setResending(true)
+    setResendNotice(null)
+    const result = await resendConfirmation(confirmationEmail)
+    setResendNotice(
+      result.ok
+        ? 'Email konfirmasi baru sudah dikirim. Periksa kotak masuk dan folder spam.'
+        : result.message,
+    )
+    setResending(false)
+  }
+
   return (
     <Container className="py-12 sm:py-16">
       <div className="mx-auto max-w-md">
@@ -135,6 +150,21 @@ export function RegisterPage() {
               >
                 Ke halaman masuk
               </Link>
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-3 w-full"
+                disabled={resending}
+                aria-busy={resending}
+                onClick={() => void handleResend()}
+              >
+                {resending ? 'Mengirim...' : 'Kirim ulang email konfirmasi'}
+              </Button>
+              {resendNotice ? (
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  {resendNotice}
+                </p>
+              ) : null}
             </div>
           ) : (
             <div>

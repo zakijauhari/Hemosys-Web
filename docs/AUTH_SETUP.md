@@ -26,10 +26,20 @@ Jika kelak beralih ke PKCE, `/auth/callback` harus menukar `code` lewat
 
 ### 2.1 URL configuration
 
-- **Site URL**: `https://<domain-production>`
+- **Site URL**: `https://sirani.my.id`
 - **Redirect URLs** (allowlist; sesuaikan staging/development):
-  - `https://<domain-production>/auth/callback`
-  - `https://<domain-production>/reset-password`
+  - `https://sirani.my.id/auth/callback`
+  - `https://sirani.my.id/reset-password`
+  - `http://127.0.0.1:5173/auth/callback`
+  - `http://127.0.0.1:5173/reset-password`
+
+Penyebab tautan email mengarah ke `localhost:3000`: **Site URL** hosted project
+masih default `http://localhost:3000`, dan/atau origin production belum ada di
+**Redirect URLs**, sehingga `emailRedirectTo` diabaikan dan Supabase jatuh ke
+Site URL. Perbaikan ada di **Dashboard (bukan kode)**. Aplikasi mengirim
+`emailRedirectTo = ${VITE_PUBLIC_SITE_URL atau origin}/auth/callback`; set
+`VITE_PUBLIC_SITE_URL=https://sirani.my.id` pada build Production (kosongkan di
+dev agar memakai origin lokal).
   - `https://<domain-staging>/auth/callback`
   - `https://<domain-staging>/reset-password`
   - `http://127.0.0.1:5173/auth/callback`

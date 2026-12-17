@@ -33,6 +33,7 @@ function authValue(): AuthContextValue {
     signIn: async () => ({ ok: true }),
     signUp: async () => ({ ok: true, requiresEmailConfirmation: false }),
     signOut: async () => ({ ok: true }),
+    resendConfirmation: async () => ({ ok: true }),
     requestPasswordReset: async () => ({ ok: true }),
     updatePassword: async () => ({ ok: true }),
   }

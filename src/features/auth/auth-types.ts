@@ -19,7 +19,7 @@ export interface SignUpInput extends SignInInput {
 
 export type SignInResult =
   | { ok: true }
-  | { ok: false; message: string }
+  | { ok: false; message: string; unconfirmed?: boolean }
 
 export type SignUpResult =
   | { ok: true; requiresEmailConfirmation: boolean }
@@ -36,6 +36,7 @@ export type AuthActionResult =
 export interface AuthContextValue extends AuthState {
   signIn: (input: SignInInput) => Promise<SignInResult>
   signUp: (input: SignUpInput) => Promise<SignUpResult>
+  resendConfirmation: (email: string) => Promise<AuthActionResult>
   signOut: () => Promise<SignOutResult>
   requestPasswordReset: (email: string) => Promise<AuthActionResult>
   updatePassword: (password: string) => Promise<AuthActionResult>

@@ -28,6 +28,10 @@ function isNetworkFailure(error: unknown) {
   return status === 0 || name === 'AuthRetryableFetchError'
 }
 
+export function isEmailNotConfirmed(error: unknown): boolean {
+  return errorInfo(error).code === 'email_not_confirmed'
+}
+
 export function getSignInErrorMessage(error: unknown): string {
   const { code } = errorInfo(error)
 
@@ -66,6 +70,16 @@ export function getSignUpErrorMessage(error: unknown): string {
 
 export function getSignOutErrorMessage(): string {
   return 'Keluar dari akun gagal. Periksa koneksi lalu coba lagi.'
+}
+
+export function getResendErrorMessage(error: unknown): string {
+  if (isRateLimited(error)) {
+    return 'Terlalu banyak permintaan. Tunggu sebentar lalu coba lagi.'
+  }
+  if (isNetworkFailure(error)) {
+    return 'Tidak dapat terhubung ke layanan autentikasi. Periksa koneksi lalu coba lagi.'
+  }
+  return 'Email konfirmasi belum dapat dikirim ulang. Coba lagi nanti.'
 }
 
 export function getPasswordResetErrorMessage(error: unknown): string {

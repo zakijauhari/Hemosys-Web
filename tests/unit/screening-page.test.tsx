@@ -36,6 +36,7 @@ function authValue(session: AuthSession | null): AuthContextValue {
     signIn: async () => ({ ok: true }),
     signUp: async () => ({ ok: true, requiresEmailConfirmation: false }),
     signOut: async () => ({ ok: true }),
+    resendConfirmation: async () => ({ ok: true }),
   }
 }
 

@@ -27,10 +27,16 @@ export async function requestSignIn(input: SignInInput) {
   return { session: data.session, error }
 }
 
-// Redirect selalu same-origin dan path tetap; tidak ada input pengguna.
+// Redirect selalu same-origin/path tetap; tidak ada input pengguna.
+// Di Production, VITE_PUBLIC_SITE_URL menetapkan domain kanonik (mis.
+// https://sirani.my.id) agar tautan email tidak memakai localhost. Bila tidak
+// diisi (development), fallback ke origin halaman.
 function appRedirect(path: string): string | undefined {
   if (typeof window === 'undefined') return undefined
-  return `${window.location.origin}${path}`
+  const env = import.meta.env as Record<string, string | undefined>
+  const configured = (env.VITE_PUBLIC_SITE_URL ?? '').trim()
+  const base = configured || window.location.origin
+  return `${base.replace(/\/+$/, '')}${path}`
 }
 
 export async function requestSignUp(input: SignUpInput) {
@@ -50,6 +56,16 @@ export async function requestSignUp(input: SignUpInput) {
 
 export async function requestSignOut() {
   const { error } = await supabase.auth.signOut()
+  return { error }
+}
+
+// Kirim ulang tautan konfirmasi untuk email yang belum terkonfirmasi.
+export async function requestResendConfirmation(email: string) {
+  const { error } = await supabase.auth.resend({
+    type: 'signup',
+    email,
+    options: { emailRedirectTo: appRedirect('/auth/callback') },
+  })
   return { error }
 }
 

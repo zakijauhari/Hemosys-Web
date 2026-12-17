@@ -8,6 +8,7 @@ const auth = vi.hoisted(() => ({
   signUp: vi.fn(),
   resetPasswordForEmail: vi.fn(),
   updateUser: vi.fn(),
+  resend: vi.fn(),
 }))
 
 vi.mock('../../src/lib/supabase/client', () => ({
@@ -18,6 +19,7 @@ import {
   readInitialSession,
   requestPasswordReset,
   requestPasswordUpdate,
+  requestResendConfirmation,
   requestSignIn,
   requestSignOut,
   requestSignUp,
@@ -32,6 +34,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.unstubAllGlobals()
+  vi.unstubAllEnvs()
 })
 
 describe('auth service', () => {
@@ -153,6 +156,34 @@ describe('auth service', () => {
     expect(auth.resetPasswordForEmail).toHaveBeenCalledWith(
       'uji@contoh.test',
       { redirectTo: undefined },
+    )
+  })
+
+  it('kirim ulang konfirmasi memakai auth.resend dengan redirect same-origin', async () => {
+    vi.stubGlobal('window', { location: { origin: 'https://sirani.test' } })
+    auth.resend.mockResolvedValue({ data: {}, error: null })
+
+    const result = await requestResendConfirmation('uji@contoh.test')
+
+    expect(auth.resend).toHaveBeenCalledWith({
+      type: 'signup',
+      email: 'uji@contoh.test',
+      options: { emailRedirectTo: 'https://sirani.test/auth/callback' },
+    })
+    expect(result).toEqual({ error: null })
+  })
+
+  it('redirect memakai VITE_PUBLIC_SITE_URL bila diisi (production)', async () => {
+    vi.stubEnv('VITE_PUBLIC_SITE_URL', 'https://sirani.my.id')
+    vi.stubGlobal('window', { location: { origin: 'https://other.test' } })
+    auth.resend.mockResolvedValue({ data: {}, error: null })
+
+    await requestResendConfirmation('uji@contoh.test')
+
+    expect(auth.resend).toHaveBeenCalledWith(
+      expect.objectContaining({
+        options: { emailRedirectTo: 'https://sirani.my.id/auth/callback' },
+      }),
     )
   })
 })

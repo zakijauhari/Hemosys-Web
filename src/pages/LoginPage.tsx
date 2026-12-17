@@ -27,13 +27,16 @@ const initialValues: LoginValues = {
 export function LoginPage() {
   useDocumentTitle('Masuk - SIRANI')
 
-  const { signIn } = useAuth()
+  const { signIn, resendConfirmation } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
   const returnTo = getSafeReturnPath(location.state)
   const [values, setValues] = useState<LoginValues>(initialValues)
   const [errors, setErrors] = useState<LoginErrors>({})
   const [formError, setFormError] = useState<string | null>(null)
+  const [unconfirmedEmail, setUnconfirmedEmail] = useState<string | null>(null)
+  const [resending, setResending] = useState(false)
+  const [resendNotice, setResendNotice] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const submittingRef = useRef(false)
 
@@ -73,12 +76,27 @@ export function LoginPage() {
 
     if (!result.ok) {
       setFormError(result.message)
+      setUnconfirmedEmail(result.unconfirmed ? normalizeEmail(values.email) : null)
+      setResendNotice(null)
       submittingRef.current = false
       setSubmitting(false)
       return
     }
 
     navigate(returnTo ?? '/dashboard', { replace: true })
+  }
+
+  async function handleResend() {
+    if (!unconfirmedEmail) return
+    setResending(true)
+    setResendNotice(null)
+    const result = await resendConfirmation(unconfirmedEmail)
+    setResendNotice(
+      result.ok
+        ? 'Email konfirmasi baru sudah dikirim. Periksa kotak masuk dan folder spam.'
+        : result.message,
+    )
+    setResending(false)
   }
 
   return (
@@ -110,6 +128,31 @@ export function LoginPage() {
 
           {formError ? (
             <AuthAlert className="mt-5">{formError}</AuthAlert>
+          ) : null}
+
+          {unconfirmedEmail ? (
+            <div className="mt-5">
+              <AuthAlert tone="info">
+                Kirim ulang tautan konfirmasi ke{' '}
+                <strong className="break-all">{unconfirmedEmail}</strong>. Tautan
+                kedaluwarsa bisa dibuka ulang dengan email baru.
+              </AuthAlert>
+              <Button
+                type="button"
+                variant="secondary"
+                className="mt-3 w-full"
+                disabled={resending}
+                aria-busy={resending}
+                onClick={() => void handleResend()}
+              >
+                {resending ? 'Mengirim...' : 'Kirim ulang email konfirmasi'}
+              </Button>
+              {resendNotice ? (
+                <p className="mt-2 text-sm leading-relaxed text-muted">
+                  {resendNotice}
+                </p>
+              ) : null}
+            </div>
           ) : null}
 
           <form
