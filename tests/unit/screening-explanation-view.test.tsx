@@ -69,15 +69,14 @@ describe('ScreeningExplanationView', () => {
     )
   })
 
-  it('menampilkan deterministic explanation dan sumbernya', async () => {
+  it('menyajikan narasi sebagai penjelasan utama tanpa label sumber', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue(jsonResponse(deterministicBody())),
     )
     renderView()
-    expect(await screen.findByText('Penjelasan otomatis')).toBeTruthy()
     expect(
-      screen.getByText('Ringkasan otomatis dari hasil skrining.'),
+      await screen.findByText('Ringkasan otomatis dari hasil skrining.'),
     ).toBeTruthy()
     expect(
       screen.getByText(/Kamu melaporkan sering lelah/),
@@ -89,15 +88,18 @@ describe('ScreeningExplanationView', () => {
     expect(screen.getByText(/Jawaban TTD perlu diklarifikasi/)).toBeTruthy()
     expect(screen.getByText(/bukan diagnosis/)).toBeTruthy()
     expect(screen.queryByText('REC-CARE-001')).toBeNull()
+    expect(screen.queryByText('Penjelasan otomatis')).toBeNull()
+    expect(screen.queryByText('Dibuat dengan bantuan AI')).toBeNull()
+    expect(screen.queryByText(/tanpa AI/i)).toBeNull()
   })
 
-  it('menampilkan indikator AI untuk sumber ai', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn().mockResolvedValue(jsonResponse(aiBody())),
-    )
+  it('tidak membedakan narasi untuk sumber ai', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse(aiBody())))
     renderView()
-    expect(await screen.findByText('Dibuat dengan bantuan AI')).toBeTruthy()
+    expect(
+      await screen.findByText('Ringkasan dari bantuan AI.'),
+    ).toBeTruthy()
+    expect(screen.queryByText('Dibuat dengan bantuan AI')).toBeNull()
     expect(screen.queryByText('Penjelasan otomatis')).toBeNull()
   })
 
@@ -115,7 +117,9 @@ describe('ScreeningExplanationView', () => {
     fireEvent.click(
       screen.getByRole('button', { name: /Coba muat ulang penjelasan/ }),
     )
-    expect(await screen.findByText('Penjelasan otomatis')).toBeTruthy()
+    expect(
+      await screen.findByText('Ringkasan otomatis dari hasil skrining.'),
+    ).toBeTruthy()
     expect(fetchMock).toHaveBeenCalledTimes(2)
   })
 

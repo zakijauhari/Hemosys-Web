@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { Badge } from '../../components/ui/Badge'
 import { Button } from '../../components/ui/Button'
 import { Card } from '../../components/ui/Card'
 import {
@@ -160,25 +159,11 @@ export function ScreeningExplanationView({
   const nextSteps = data.next_steps
     .map((id) => nextStepLabel(id))
     .filter((label): label is string => label !== null)
-  const isAi = data.explanation_source === 'ai'
 
   return (
     <Card className="p-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <Badge tone={isAi ? 'brand' : 'neutral'}>
-          {isAi ? 'Dibuat dengan bantuan AI' : 'Penjelasan otomatis'}
-        </Badge>
-        {!isAi ? (
-          <span className="text-xs leading-relaxed text-muted">
-            Dibuat langsung dari hasil skrining tanpa AI.
-          </span>
-        ) : null}
-      </div>
-
-      <h2 className="mt-3 text-lg font-bold text-ink">
-        Penjelasan hasil skrining
-      </h2>
-      <p className="mt-2 text-sm leading-relaxed text-muted">{data.summary}</p>
+      <h2 className="text-lg font-bold text-ink">Penjelasan hasil skrining</h2>
+      <p className="mt-2 text-sm leading-relaxed text-ink">{data.summary}</p>
 
       {data.findings_explained.length > 0 ? (
         <div className="mt-4">

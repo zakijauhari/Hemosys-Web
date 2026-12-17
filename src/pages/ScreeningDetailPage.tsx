@@ -198,13 +198,13 @@ export function ScreeningDetailPage() {
 
           {detail.result_status === 'available' && detail.result ? (
             <>
-              <ScreeningResultView result={detail.result} />
-              {token ? (
+              {token && detail.result.scope_status !== 'out_of_scope' ? (
                 <ScreeningExplanationView
                   token={token}
                   screeningId={detail.session.id}
                 />
               ) : null}
+              <ScreeningResultView result={detail.result} />
             </>
           ) : (
             <ScreeningResultStatusNotice

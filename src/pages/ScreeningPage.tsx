@@ -621,13 +621,13 @@ function CompletionView({
         <div className="mt-6 space-y-5">
           {resultStatus === 'available' && result ? (
             <>
-              <ScreeningResultView result={result} />
-              {token && response ? (
+              {token && response && result.scope_status !== 'out_of_scope' ? (
                 <ScreeningExplanationView
                   token={token}
                   screeningId={response.session.id}
                 />
               ) : null}
+              <ScreeningResultView result={result} />
             </>
           ) : (
             <ScreeningResultStatusNotice
