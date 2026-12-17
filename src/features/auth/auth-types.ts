@@ -18,7 +18,7 @@ export interface SignUpInput extends SignInInput {
 }
 
 export type SignInResult =
-  | { ok: true }
+  | { ok: true; home: string }
   | { ok: false; message: string; unconfirmed?: boolean }
 
 export type SignUpResult =

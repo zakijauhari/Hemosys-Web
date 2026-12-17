@@ -4,6 +4,7 @@ import { AppLayout } from '../components/layout/AppLayout'
 import { PublicLayout } from '../components/layout/PublicLayout'
 import { ScrollToTop } from '../components/layout/ScrollToTop'
 import { AuthProvider } from '../features/auth/AuthProvider'
+import { AdminRoute } from '../features/auth/AdminRoute'
 import { ProtectedRoute } from '../features/auth/ProtectedRoute'
 import { PublicOnlyRoute } from '../features/auth/PublicOnlyRoute'
 import { LandingPage } from '../pages/LandingPage'
@@ -84,6 +85,16 @@ const AuthCallbackPage = lazy(() =>
     default: module.AuthCallbackPage,
   })),
 )
+const AdminDashboardPage = lazy(() =>
+  import('../pages/AdminDashboardPage').then((module) => ({
+    default: module.AdminDashboardPage,
+  })),
+)
+const AdminRespondentDetailPage = lazy(() =>
+  import('../pages/AdminRespondentDetailPage').then((module) => ({
+    default: module.AdminRespondentDetailPage,
+  })),
+)
 
 export function AppRoutes() {
   return (
@@ -113,6 +124,15 @@ export function AppRoutes() {
             <Route path="screening/history" element={<ScreeningHistoryPage />} />
             <Route path="screening/history/:id" element={<ScreeningDetailPage />} />
             <Route path="ttd" element={<TtdChecklistPage />} />
+          </Route>
+        </Route>
+        <Route element={<AdminRoute />}>
+          <Route element={<AppLayout />}>
+            <Route path="admin" element={<AdminDashboardPage />} />
+            <Route
+              path="admin/siswi/:sessionId"
+              element={<AdminRespondentDetailPage />}
+            />
           </Route>
         </Route>
       </Routes>

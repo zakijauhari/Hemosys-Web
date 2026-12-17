@@ -9,6 +9,7 @@ import {
   hasAuthRedirectError,
   readAuthRedirect,
 } from '../features/auth/auth-callback'
+import { isAdminRole, useUserRole } from '../features/auth/role'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 // Halaman tujuan tautan konfirmasi email Supabase. Redirect selalu ke path
@@ -17,12 +18,14 @@ export function AuthCallbackPage() {
   useDocumentTitle('Konfirmasi akun - SIRANI')
 
   const { status } = useAuth()
+  const { role, ready } = useUserRole()
   const [redirect] = useState(() => readAuthRedirect())
 
   if (status === 'loading') return <AuthLoadingScreen />
 
   if (status === 'authenticated') {
-    return <Navigate to="/consent" replace />
+    if (!ready) return <AuthLoadingScreen />
+    return <Navigate to={isAdminRole(role) ? '/admin' : '/consent'} replace />
   }
 
   const expired = hasAuthRedirectError(redirect)

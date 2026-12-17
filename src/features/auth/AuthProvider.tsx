@@ -17,6 +17,7 @@ import {
   isEmailNotConfirmed,
 } from './auth-errors'
 import { AuthContext } from './auth-context'
+import { fetchUserRole, homeForRole } from './role'
 import {
   readInitialSession,
   requestPasswordReset as requestPasswordResetService,
@@ -108,7 +109,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (isMounted.current) {
         setState(stateFromSession(session))
       }
-      return { ok: true }
+      const role = await fetchUserRole(session.access_token)
+      return { ok: true, home: homeForRole(role) }
     } catch (error) {
       return { ok: false, message: getSignInErrorMessage(error) }
     }

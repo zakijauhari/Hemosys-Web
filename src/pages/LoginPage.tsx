@@ -83,7 +83,10 @@ export function LoginPage() {
       return
     }
 
-    navigate(returnTo ?? '/dashboard', { replace: true })
+    // Admin selalu ke dashboard admin; siswi memakai jalur "kembali ke halaman".
+    const target =
+      result.home === '/admin' ? '/admin' : (returnTo ?? result.home)
+    navigate(target, { replace: true })
   }
 
   async function handleResend() {

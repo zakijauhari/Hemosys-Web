@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS } from './_lib/audit'
 import { HttpError } from './_lib/authorize'
 import { json, withAdminAudit } from './_lib/guard'
 import type { Env } from './_lib/types'
+import { mapStoredResult } from '../screenings/_lib/result'
 
 function toPositiveInt(value: string | null, fallback: number): number {
   const parsed = Number(value)
@@ -46,9 +47,41 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         (profiles.data ?? []).map((profile) => [profile.id, profile]),
       )
 
+      const sessionIds = (sessions ?? []).map((session) => session.id)
+      const results = sessionIds.length
+        ? await client
+            .from('screening_results')
+            .select('session_id, result, contract_version')
+            .in('session_id', sessionIds)
+        : { data: [], error: null }
+      if (results.error) throw new HttpError(500, 'Gagal membaca ringkasan hasil')
+
+      const resultBySession = new Map(
+        (results.data ?? []).map((row) => {
+          const mapped = mapStoredResult(
+            row as { result: unknown; contract_version: string | null },
+          )
+          return [
+            row.session_id as string,
+            {
+              result_status: mapped.result_status,
+              summary:
+                mapped.result && 'screening_summary' in mapped.result
+                  ? mapped.result.screening_summary
+                  : null,
+              scope_status:
+                mapped.result && 'scope_status' in mapped.result
+                  ? mapped.result.scope_status
+                  : null,
+            },
+          ]
+        }),
+      )
+
       return json({
         items: (sessions ?? []).map((session) => {
           const profile = profileById.get(session.user_id)
+          const summary = resultBySession.get(session.id)
           return {
             session_id: session.id,
             user_id: session.user_id,
@@ -57,6 +90,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             status: session.status,
             submitted_at: session.submitted_at,
             created_at: session.created_at,
+            result_status: summary?.result_status ?? 'not_available',
+            screening_summary: summary?.summary ?? null,
+            scope_status: summary?.scope_status ?? null,
           }
         }),
         pagination: { page, page_size: pageSize, total: count ?? 0 },
