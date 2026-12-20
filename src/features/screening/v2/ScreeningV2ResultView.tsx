@@ -13,14 +13,19 @@ export function ScreeningV2ResultView({
 }) {
   const neutral =
     'Berdasarkan jawaban yang diberikan, belum ada faktor tertentu yang dapat diidentifikasi.'
+  const factorCount = result.factors_to_consider.length
+  const summary =
+    narrative && narrative.trim()
+      ? narrative
+      : factorCount === 0
+        ? neutral
+        : `Terdapat ${factorCount} faktor yang perlu diperhatikan berdasarkan jawaban yang diberikan.`
 
   return (
     <div className="space-y-5">
       <Card className="p-5">
         <h2 className="text-lg font-bold text-ink">Penjelasan hasil skrining</h2>
-        <p className="mt-2 text-sm leading-relaxed text-ink">
-          {narrative && narrative.trim() ? narrative : neutral}
-        </p>
+        <p className="mt-2 text-sm leading-relaxed text-ink">{summary}</p>
       </Card>
 
       <Card className="p-5">

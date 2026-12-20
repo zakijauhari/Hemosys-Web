@@ -59,6 +59,12 @@ describe('ScreeningV2ResultView', () => {
   it('merender faktor, edukasi, dan anjuran dari hasil (fixture uji)', () => {
     render(<ScreeningV2ResultView result={fixtureWithFactor()} />)
     expect(screen.getByText('FIXTURE kategori uji')).toBeTruthy()
+    expect(
+      screen.getByText(
+        'Terdapat 1 faktor yang perlu diperhatikan berdasarkan jawaban yang diberikan.',
+      ),
+    ).toBeTruthy()
+    expect(screen.queryByText(/belum ada faktor tertentu/i)).toBeNull()
     expect(screen.getAllByText('FIXTURE edukasi').length).toBeGreaterThan(0)
     expect(screen.getAllByText('FIXTURE anjuran').length).toBeGreaterThan(0)
     expect(screen.getByText(/bukan diagnosis/i)).toBeTruthy()
