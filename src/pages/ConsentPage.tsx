@@ -95,6 +95,15 @@ export function ConsentPage() {
 
   const granted = overview?.can_use_health_data === true
   const aiGranted = overview?.latest?.ai_explanation?.status === 'granted'
+  const previousConsentOutdated =
+    overview?.notice != null &&
+    ['service', 'health_data'].some((purpose) => {
+      const record = overview.latest?.[purpose]
+      return (
+        record?.status === 'granted' &&
+        record.notice_version !== overview.notice?.version
+      )
+    })
 
   async function handleAiToggle() {
     if (!overview?.notice) return
@@ -195,6 +204,20 @@ export function ConsentPage() {
                 </Link>
                 .
               </p>
+
+              {previousConsentOutdated ? (
+                <div
+                  role="status"
+                  className="rounded-card border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-900"
+                >
+                  Kebijakan Privasi telah diperbarui ke versi{' '}
+                  <span className="font-mono text-xs">
+                    {overview.notice.version}
+                  </span>
+                  . Mohon baca dan setujui versi terbaru untuk melanjutkan
+                  skrining.
+                </div>
+              ) : null}
 
               {!overview.age_band ? (
                 <fieldset className="space-y-2">

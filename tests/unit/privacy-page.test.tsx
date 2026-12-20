@@ -9,7 +9,7 @@ import { PRIVACY_NOTICE_VERSION } from '../../src/features/privacy/constants'
 afterEach(cleanup)
 
 describe('PrivacyPage', () => {
-  it('menampilkan notis privasi draft dan versinya', () => {
+  it('menampilkan privacy notice v2 tanpa placeholder internal', () => {
     render(
       <MemoryRouter>
         <PrivacyPage />
@@ -21,19 +21,32 @@ describe('PrivacyPage', () => {
         level: 1,
       }),
     ).toBeTruthy()
-    expect(screen.getByText(PRIVACY_NOTICE_VERSION)).toBeTruthy()
-    expect(screen.getByText(/Draft untuk peninjauan/i)).toBeTruthy()
+    expect(screen.getAllByText(PRIVACY_NOTICE_VERSION).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Privacy Notice v2/i).length).toBeGreaterThan(0)
+    expect(PRIVACY_NOTICE_VERSION).toBe('sirani-privacy-2026-12-v2')
+    expect(screen.queryByText(/DRAFT \/ READY FOR REVIEW/i)).toBeNull()
+    expect(document.body.textContent).not.toMatch(/PERLU KEPUTUSAN PEMILIK/)
+    expect(document.body.textContent).not.toMatch(/belum disetujui hukum/i)
   })
 
-  it('menyebut data kesehatan, AI terpisah, dan gap persetujuan wali', () => {
+  it('memuat pihak ketiga, persetujuan, hak, anak/wali, dan batas diagnosis', () => {
     render(
       <MemoryRouter>
         <PrivacyPage />
       </MemoryRouter>,
     )
-    expect(screen.getAllByText(/persetujuan wali/i).length).toBeGreaterThan(0)
-    expect(screen.getByText(/sudah terlabel/i)).toBeTruthy()
-    expect(screen.getByText(/TokenHarbor/)).toBeTruthy()
-    expect(screen.getByText(/Bukan klaim kepatuhan/i)).toBeTruthy()
+    expect(screen.getAllByText(/Supabase/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/Cloudflare/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/TokenHarbor/).length).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(/belum tersedia pada versi notice ini/i).length,
+    ).toBeGreaterThan(0)
+    expect(
+      screen.getAllByText(/Persetujuan penjelasan AI \(opsional\)/).length,
+    ).toBeGreaterThan(0)
+    expect(screen.getAllByText(/persetujuan orang tua\/wali/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/HAPUS AKUN/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/bukan diagnosis/i).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/dinonaktifkan/i).length).toBeGreaterThan(0)
   })
 })

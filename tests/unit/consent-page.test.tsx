@@ -206,4 +206,32 @@ describe('ConsentPage', () => {
     expect(body.service).toBe(true)
     expect(body.health_data).toBe(true)
   })
+
+  it('menampilkan pemberitahuan saat consent tersimpan masih versi notice lama', async () => {
+    const outdated = {
+      ...overviewPending,
+      notice: { ...overviewPending.notice, version: 'sirani-privacy-2026-12-v2' },
+      can_use_health_data: false,
+      latest: {
+        service: {
+          purpose: 'service',
+          status: 'granted',
+          notice_version: 'sirani-privacy-2026-12-draft',
+          decided_at: '2026-12-01T00:00:00Z',
+        },
+        health_data: {
+          purpose: 'health_data',
+          status: 'granted',
+          notice_version: 'sirani-privacy-2026-12-draft',
+          decided_at: '2026-12-01T00:00:00Z',
+        },
+      },
+    }
+    global.fetch = vi.fn(async () => jsonResponse(outdated)) as unknown as typeof fetch
+
+    renderPage()
+    expect(
+      await screen.findByText(/Kebijakan Privasi telah diperbarui ke versi/i),
+    ).toBeTruthy()
+  })
 })

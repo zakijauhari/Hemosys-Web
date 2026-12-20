@@ -1,4 +1,4 @@
-export const PRIVACY_NOTICE_VERSION = 'sirani-privacy-2026-12-draft'
+export const PRIVACY_NOTICE_VERSION = 'sirani-privacy-2026-12-v2'
 export const PRIVACY_NOTICE_PATH = '/privacy'
 
 export const CONSENT_PURPOSES = [

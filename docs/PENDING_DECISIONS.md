@@ -177,8 +177,10 @@ lain):
 - Persetujuan dipisah per `purpose`: `service`, `health_data`, `ai_explanation`.
 - `POST /api/screenings` fail-closed: tanpa consent `service` + `health_data`
   untuk versi notis aktif, request ditolak `403`.
-- Teks notis privasi dibuat sebagai **draft** (`sirani-privacy-2026-12-draft`,
-  `/privacy`); bukan klaim kepatuhan.
+- Notice v2 **`sirani-privacy-2026-12-v2`** diputuskan pemilik untuk digunakan;
+  informasi yang belum tersedia dinyatakan belum tersedia, bukan placeholder.
+  Bukan klaim kepatuhan. Notice lama dinonaktifkan tetapi tetap disimpan sebagai
+  histori; consent lama tidak otomatis berlaku untuk v2.
 - Persetujuan AI belum diaktifkan; schema tetap siap.
 
 Belum diputuskan / menunggu peninjauan (jangan diterapkan sepihak):
