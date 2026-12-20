@@ -198,12 +198,16 @@ punya binding dan cakupan key sendiri:
 
 | Kategori | Binding | Key | Endpoint |
 |---|---|---|---|
-| `auth` | `RATE_LIMIT_AUTH` | IP (`CF-Connecting-IP`) | account: consent GET/POST, age-band, deletion GET |
-| `screening_submit` | `RATE_LIMIT_SCREENING` | `user_id` | `POST /api/screenings` |
+| `auth` | `RATE_LIMIT_AUTH` | IP (`CF-Connecting-IP`) | account: consent GET/POST, age-band, deletion GET, role GET |
+| `screening_submit` | `RATE_LIMIT_SCREENING` | `user_id` | `POST /api/screenings/v2` |
 | `consent` | `RATE_LIMIT_CONSENT` | `user_id` | `POST /api/account/consent` |
 | `ttd_write` | `RATE_LIMIT_TTD` | `user_id` | `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs` |
 | `ai_explanation` | `RATE_LIMIT_AI` | `user_id` | `POST /api/screenings/:id/explanation` |
 | `deletion` | `RATE_LIMIT_DELETION` | `user_id` | `POST/DELETE /api/account/deletion-request` |
+
+Endpoint tanpa limiter aplikasi (perlu WAF/proteksi tambahan): `GET /api/screenings`,
+`GET /api/screenings/:id`, `GET /api/ttd`, `GET /api/health`, dan seluruh endpoint admin
+(`/api/admin/*`, sudah dikunci `requireAdmin`/`requireSuperAdmin` + audit).
 
 `RATE_LIMIT` (umum) dipakai sebagai fallback bila binding kategori tidak ada.
 Angka `limit`/`period` di `RATE_LIMIT_POLICIES` hanya dokumentasi; batas nyata

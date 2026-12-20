@@ -69,6 +69,35 @@ persetujuan/penjadwalan.**
    lingkungan tersebut.
 6. Catat hasil, waktu, dan penyimpangan.
 
+## 4. Checklist operasional sebelum migrasi Production
+
+Verifikasi berurutan; tandai bukti (tanggal, screenshot/log) di luar repo:
+- [ ] Cek Supabase Dashboard `SIRANI-production` → Database → Backups: backup
+      terakhir ada, status sukses, waktu selesai, dan retensi.
+- [ ] Cek PITR: aktif/tidak; jika aktif catat jendela pemulihan (RPO) dan
+      pastikan tidak ada asumsi tanpa bukti.
+- [ ] Ambil backup manual sebelum migrasi (schema + data) atau konfirmasi backup
+      otomatis terbaru < 24 jam dan tidak ada perubahan skema/data sejak itu.
+- [ ] Catat versi migration saat backup (`0001`–`0013` di Production saat ini;
+      `0014` masih pending).
+- [ ] Siapkan proyek Supabase terpisah untuk uji restore (bukan Production).
+- [ ] Restore backup ke proyek terpisah; terapkan migration yang sama bila perlu.
+- [ ] Verifikasi hasil restore: jumlah baris tabel inti (`profiles`,
+      `screening_sessions`, `screening_answers`, `screening_results`,
+      `consent_records`, `consent_notices`, `user_roles`), RLS aktif, policy,
+      grant `service_role`, fungsi `private.*`/`public.submit_screening_v2`, dan
+      tidak ada akses lintas pengguna (uji dengan dua akun).
+- [ ] Jalankan smoke test aplikasi pada proyek hasil restore.
+- [ ] Tetapkan RPO/RTO realistis: tanpa PITR + backup harian → RPO hingga 24 jam;
+      dengan PITR → sesuai jendela PITR. RTO bergantung waktu restore +
+      redeploy; catat angka terukur setelah drill.
+- [ ] Simpan bukti drill backup/restore; perbarui dokumen ini bila angka RPO/RTO
+      berubah.
+
+**Status saat ini:** belum ada bukti backup/PITR `SIRANI-production` diverifikasi
+dari repo/CLI. Jangan mengklaim backup aktif atau RPO/RTO tertentu sebelum
+checklist di atas dijalankan.
+
 Jangan menimpa staging/production dengan restore tanpa persetujuan eksplisit.
 
 ## 4. Setelah restore: penghapusan harus dihormati
