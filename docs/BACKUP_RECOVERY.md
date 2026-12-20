@@ -21,6 +21,16 @@ Supabase Dashboard:
 Di repo ini **tidak ada bukti** backup otomatis atau PITR telah dikonfigurasi.
 Perlakukan RPO/RTO sebagai **belum ditetapkan**.
 
+### Status verifikasi Production (`SIRANI-production`, ref `uwciwodqovcwqcfxpokw`)
+Belum diverifikasi dari repo/CLI (tidak ada akses Dashboard pada sesi ini).
+Langkah verifikasi wajib sebelum go-live:
+1. Buka Supabase Dashboard proyek `SIRANI-production` → Database → Backups.
+2. Catat: backup otomatis aktif/tidak, frekuensi, retensi; PITR aktif/tidak
+   (fitur berbayar — jangan diasumsikan).
+3. Lakukan uji restore ke proyek Supabase terpisah (bukan production) dengan
+   prosedur §3 dan catat hasil + RPO/RTO aktual.
+4. Simpan bukti (tanggal, versi migration saat backup, hasil restore) di luar repo.
+
 ## 2. Backup manual (prosedur, belum dijalankan)
 
 Prasyarat: kredensial database (connection string) disimpan sebagai secret di
@@ -51,13 +61,42 @@ persetujuan/penjadwalan.**
 ## 3. Restore ke lingkungan terpisah
 
 1. Siapkan proyek Supabase baru/terpisah (bukan staging/production aktif).
-2. Terapkan migration `0001`-`0011` dari repo.
+2. Terapkan migration `0001`-`0014` dari repo (atau sesuai versi saat backup diambil).
 3. Restore dump data ke proyek terpisah.
 4. Verifikasi: jumlah baris per tabel, RLS/grant, fungsi `private.*`, dan
    tidak ada akses lintas pengguna.
 5. Jalankan smoke test aplikasi (auth, skrining, consent, TTD, admin) pada
    lingkungan tersebut.
 6. Catat hasil, waktu, dan penyimpangan.
+
+## 4. Checklist operasional sebelum migrasi Production
+
+Verifikasi berurutan; tandai bukti (tanggal, screenshot/log) di luar repo:
+- [ ] Cek Supabase Dashboard `SIRANI-production` → Database → Backups: backup
+      terakhir ada, status sukses, waktu selesai, dan retensi.
+- [ ] Cek PITR: aktif/tidak; jika aktif catat jendela pemulihan (RPO) dan
+      pastikan tidak ada asumsi tanpa bukti.
+- [ ] Ambil backup manual sebelum migrasi (schema + data) atau konfirmasi backup
+      otomatis terbaru < 24 jam dan tidak ada perubahan skema/data sejak itu.
+- [ ] Catat versi migration saat backup (`0001`–`0013` di Production saat ini;
+      `0014` masih pending).
+- [ ] Siapkan proyek Supabase terpisah untuk uji restore (bukan Production).
+- [ ] Restore backup ke proyek terpisah; terapkan migration yang sama bila perlu.
+- [ ] Verifikasi hasil restore: jumlah baris tabel inti (`profiles`,
+      `screening_sessions`, `screening_answers`, `screening_results`,
+      `consent_records`, `consent_notices`, `user_roles`), RLS aktif, policy,
+      grant `service_role`, fungsi `private.*`/`public.submit_screening_v2`, dan
+      tidak ada akses lintas pengguna (uji dengan dua akun).
+- [ ] Jalankan smoke test aplikasi pada proyek hasil restore.
+- [ ] Tetapkan RPO/RTO realistis: tanpa PITR + backup harian → RPO hingga 24 jam;
+      dengan PITR → sesuai jendela PITR. RTO bergantung waktu restore +
+      redeploy; catat angka terukur setelah drill.
+- [ ] Simpan bukti drill backup/restore; perbarui dokumen ini bila angka RPO/RTO
+      berubah.
+
+**Status saat ini:** belum ada bukti backup/PITR `SIRANI-production` diverifikasi
+dari repo/CLI. Jangan mengklaim backup aktif atau RPO/RTO tertentu sebelum
+checklist di atas dijalankan.
 
 Jangan menimpa staging/production dengan restore tanpa persetujuan eksplisit.
 

@@ -1,75 +1,24 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { Badge } from '../components/ui/Badge'
 import { Button } from '../components/ui/Button'
 import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
-import { ShieldCheckIcon } from '../components/ui/Icons'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useAuth } from '../features/auth/auth-context'
 import {
-  getScreening,
-  ScreeningApiError,
-  type ScreeningAnswerRow,
-  type ScreeningDetailResponse,
-} from '../features/screening/api'
-import { ScreeningExplanationView } from '../features/screening/ScreeningExplanationView'
+  getScreeningV2Detail,
+  ScreeningV2ApiError,
+  type V2AnswerRow,
+  type V2ScreeningDetailResponse,
+} from '../features/screening/v2/api'
+import { ScreeningV2ExplanationView } from '../features/screening/v2/ScreeningV2ExplanationView'
+import { ScreeningV2ResultView } from '../features/screening/v2/ScreeningV2ResultView'
 import {
-  ScreeningResultStatusNotice,
-  ScreeningResultView,
-} from '../features/screening/ScreeningResultView'
-import {
-  answersFromRows,
-  formatQuestionAnswer,
-  getQuestion,
-  QUESTIONNAIRE_VERSION,
-  QUESTION_SECTIONS,
-} from '../features/screening/questionnaire'
+  SCREENING_V2_GROUPS,
+  SCREENING_V2_QUESTION_BY_NUMBER,
+} from '../features/screening/v2/questionnaire'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
-
-function legacyAnswerValue(row: ScreeningAnswerRow): string {
-  if (row.answer_text?.trim()) return row.answer_text
-  if (row.answer_code) return row.answer_code
-  if (row.numeric_value !== null) {
-    return `${row.numeric_value}${row.unit ? ` ${row.unit}` : ''}`
-  }
-  return 'Tidak diisi'
-}
-
-function LegacyAnswerList({ answers }: { answers: readonly ScreeningAnswerRow[] }) {
-  return (
-    <Card className="overflow-hidden">
-      <div className="border-b border-line bg-surface-muted px-5 py-4">
-        <h2 className="text-lg font-bold text-ink">Jawaban versi lama</h2>
-        <p className="mt-2 text-sm leading-relaxed text-muted">
-          Sesi ini disimpan dengan versi kuesioner lama. Jawaban ditampilkan apa
-          adanya tanpa dipetakan ke pertanyaan versi saat ini.
-        </p>
-      </div>
-      {answers.length === 0 ? (
-        <p className="px-5 py-4 text-sm text-muted">Tidak ada jawaban tersimpan.</p>
-      ) : (
-        <dl className="divide-y divide-line">
-          {answers.map((row, index) => (
-            <div
-              key={`${row.question_number}-${row.sub_field}-${index}`}
-              className="grid gap-1 px-5 py-4 sm:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)] sm:gap-4"
-            >
-              <dt className="text-sm leading-relaxed text-ink">
-                Pertanyaan {row.question_number}
-                {row.sub_field ? ` (${row.sub_field})` : ''}
-              </dt>
-              <dd className="text-sm leading-relaxed text-muted">
-                {legacyAnswerValue(row)}
-              </dd>
-            </div>
-          ))}
-        </dl>
-      )}
-    </Card>
-  )
-}
 
 function formatDate(value: string | null): string {
   if (!value) return 'Belum tersedia'
@@ -81,42 +30,48 @@ function formatDate(value: string | null): string {
   }).format(date)
 }
 
-function AnswerList({ detail }: { detail: ScreeningDetailResponse }) {
-  const answers = answersFromRows(detail.answers)
+function answerValue(row: V2AnswerRow | undefined): string {
+  if (!row) return 'Tidak diisi'
+  if (row.answer_text && row.answer_text.trim()) return row.answer_text
+  if (row.numeric_value !== null && row.numeric_value !== undefined) {
+    return `${row.numeric_value}${row.unit ? ` ${row.unit}` : ''}`
+  }
+  if (row.answer_code) return row.answer_code
+  return 'Tidak diisi'
+}
+
+function AnswerSection({ detail }: { detail: V2ScreeningDetailResponse }) {
+  const byId = new Map<string, V2AnswerRow>()
+  const byNumber = new Map<number, V2AnswerRow>()
+  for (const row of detail.answers) {
+    if (row.question_id) byId.set(row.question_id, row)
+    byNumber.set(row.question_number, row)
+  }
 
   return (
     <div className="space-y-5">
-      {QUESTION_SECTIONS.map((section) => (
-        <Card key={section.id} className="overflow-hidden">
+      {SCREENING_V2_GROUPS.map((group) => (
+        <Card key={group.id} className="overflow-hidden">
           <div className="border-b border-line bg-surface-muted px-5 py-4">
-            <h2 className="text-lg font-bold text-ink">
-              Bagian {section.id}: {section.title}
-            </h2>
+            <h2 className="text-lg font-bold text-ink">{group.label}</h2>
           </div>
           <dl className="divide-y divide-line">
-            {section.questionNumbers.map((number) => {
-              const question = getQuestion(number)
+            {group.questionNumbers.map((number) => {
+              const question = SCREENING_V2_QUESTION_BY_NUMBER.get(number)
               if (!question) return null
-
-              const answer = formatQuestionAnswer(question, answers)
-              const content: ReactNode =
-                answer === 'Tidak diisi' ? (
-                  <span className="font-medium text-muted">Tidak diisi</span>
-                ) : (
-                  answer
-                )
-
+              const row =
+                byId.get(question.id) ?? byNumber.get(question.number)
               return (
                 <div
-                  key={number}
-                  className="grid gap-1 px-5 py-4 sm:grid-cols-[minmax(10rem,18rem)_minmax(0,1fr)] sm:gap-4"
+                  key={question.id}
+                  className="grid gap-1 px-5 py-4 sm:grid-cols-[minmax(12rem,20rem)_minmax(0,1fr)] sm:gap-4"
                 >
                   <dt className="text-sm leading-relaxed text-ink">
-                    <span className="font-semibold">{number}.</span>{' '}
-                    {question.text}
+                    <span className="font-semibold">{question.number}.</span>{' '}
+                    {question.prompt}
                   </dt>
                   <dd className="text-sm leading-relaxed text-muted">
-                    {content}
+                    {answerValue(row)}
                   </dd>
                 </div>
               )
@@ -135,7 +90,7 @@ export function ScreeningDetailPage() {
   const { session } = useAuth()
   const token = session?.access_token
 
-  const [detail, setDetail] = useState<ScreeningDetailResponse | null>(null)
+  const [detail, setDetail] = useState<V2ScreeningDetailResponse | null>(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState<string | null>(null)
 
@@ -144,11 +99,10 @@ export function ScreeningDetailPage() {
     setLoading(true)
     setError(null)
     try {
-      const response = await getScreening(token, id)
-      setDetail(response)
+      setDetail(await getScreeningV2Detail(token, id))
     } catch (loadError) {
       setError(
-        loadError instanceof ScreeningApiError
+        loadError instanceof ScreeningV2ApiError
           ? loadError.message
           : 'Gagal memuat detail skrining.',
       )
@@ -192,50 +146,29 @@ export function ScreeningDetailPage() {
           <PageHeader
             eyebrow="Skrining SIRANI"
             title="Detail Skrining"
-            description={`Disimpan pada ${formatDate(detail.session.submitted_at)}. SIRANI tidak menampilkan interpretasi atau kategori risiko.`}
+            description={`Disimpan pada ${formatDate(detail.session.submitted_at)}. Hasil ini bukan diagnosis.`}
             badge={<Badge tone="neutral">Hanya milikmu</Badge>}
           />
 
           {detail.result_status === 'available' && detail.result ? (
             <>
-              {token && detail.result.scope_status !== 'out_of_scope' ? (
-                <ScreeningExplanationView
+              {token ? (
+                <ScreeningV2ExplanationView
                   token={token}
                   screeningId={detail.session.id}
                 />
               ) : null}
-              <ScreeningResultView result={detail.result} />
+              <ScreeningV2ResultView result={detail.result} />
             </>
           ) : (
-            <ScreeningResultStatusNotice
-              status={
-                detail.result_status === 'unavailable'
-                  ? 'unavailable'
-                  : 'not_recorded'
-              }
-            />
+            <Card role="status" className="p-5 text-sm text-muted">
+              {detail.result_status === 'unavailable'
+                ? 'Hasil untuk sesi ini tidak tersedia atau tidak didukung.'
+                : 'Hasil belum tercatat untuk sesi ini.'}
+            </Card>
           )}
 
-          <Card className="flex items-start gap-4 border-brand-200 bg-brand-50/60 p-5">
-            <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-brand-700 shadow-soft">
-              <ShieldCheckIcon className="h-5 w-5" />
-            </span>
-            <div>
-              <h2 className="text-base font-bold text-ink">
-                Jawaban yang pernah kamu berikan
-              </h2>
-              <p className="mt-2 text-sm leading-relaxed text-muted">
-                Ini adalah catatan jawaban mentah, bukan hasil diagnosis. Jika
-                kamu perlu interpretasi, konsultasikan dengan tenaga kesehatan.
-              </p>
-            </div>
-          </Card>
-
-          {detail.session.questionnaire_version === QUESTIONNAIRE_VERSION ? (
-            <AnswerList detail={detail} />
-          ) : (
-            <LegacyAnswerList answers={detail.answers} />
-          )}
+          <AnswerSection detail={detail} />
 
           <div className="pt-1">
             <Link

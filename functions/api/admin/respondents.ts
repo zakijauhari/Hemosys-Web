@@ -3,7 +3,7 @@ import { AUDIT_ACTIONS } from './_lib/audit'
 import { HttpError } from './_lib/authorize'
 import { json, withAdminAudit } from './_lib/guard'
 import type { Env } from './_lib/types'
-import { mapStoredResult } from '../screenings/_lib/result'
+import { mapStoredV2Result } from '../screenings/v2'
 
 function toPositiveInt(value: string | null, fallback: number): number {
   const parsed = Number(value)
@@ -28,7 +28,9 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       const from = (page - 1) * pageSize
       const { data: sessions, count, error } = await client
         .from('screening_sessions')
-        .select('id, user_id, status, submitted_at, created_at', { count: 'exact' })
+        .select('id, user_id, status, submitted_at, created_at, questionnaire_version', {
+          count: 'exact',
+        })
         .order('submitted_at', { ascending: false, nullsFirst: false })
         .order('created_at', { ascending: false })
         .range(from, from + pageSize - 1)
@@ -58,21 +60,15 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       const resultBySession = new Map(
         (results.data ?? []).map((row) => {
-          const mapped = mapStoredResult(
+          const mapped = mapStoredV2Result(
             row as { result: unknown; contract_version: string | null },
           )
           return [
             row.session_id as string,
             {
               result_status: mapped.result_status,
-              summary:
-                mapped.result && 'screening_summary' in mapped.result
-                  ? mapped.result.screening_summary
-                  : null,
-              scope_status:
-                mapped.result && 'scope_status' in mapped.result
-                  ? mapped.result.scope_status
-                  : null,
+              factors:
+                mapped.result?.factors_to_consider.map((f) => f.label) ?? [],
             },
           ]
         }),
@@ -88,11 +84,11 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
             display_name: profile?.display_name ?? null,
             age_years: profile?.age_years ?? null,
             status: session.status,
+            questionnaire_version: session.questionnaire_version ?? null,
             submitted_at: session.submitted_at,
             created_at: session.created_at,
             result_status: summary?.result_status ?? 'not_available',
-            screening_summary: summary?.summary ?? null,
-            scope_status: summary?.scope_status ?? null,
+            factors: summary?.factors ?? [],
           }
         }),
         pagination: { page, page_size: pageSize, total: count ?? 0 },

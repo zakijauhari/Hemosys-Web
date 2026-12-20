@@ -8,10 +8,10 @@ import { ClipboardCheckIcon } from '../components/ui/Icons'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useAuth } from '../features/auth/auth-context'
 import {
-  listScreenings,
-  ScreeningApiError,
-  type ScreeningListItem,
-} from '../features/screening/api'
+  listScreeningsV2,
+  ScreeningV2ApiError,
+  type V2ScreeningListItem,
+} from '../features/screening/v2/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 const PAGE_SIZE = 10
@@ -38,7 +38,7 @@ export function ScreeningHistoryPage() {
   const { session } = useAuth()
   const token = session?.access_token
 
-  const [items, setItems] = useState<ScreeningListItem[]>([])
+  const [items, setItems] = useState<V2ScreeningListItem[]>([])
   const [page, setPage] = useState(1)
   const [total, setTotal] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -50,12 +50,12 @@ export function ScreeningHistoryPage() {
       setLoading(true)
       setError(null)
       try {
-        const response = await listScreenings(token, targetPage, PAGE_SIZE)
+        const response = await listScreeningsV2(token, targetPage, PAGE_SIZE)
         setItems(response.items)
         setTotal(response.pagination.total)
       } catch (loadError) {
         setError(
-          loadError instanceof ScreeningApiError
+          loadError instanceof ScreeningV2ApiError
             ? loadError.message
             : 'Gagal memuat riwayat skrining.',
         )

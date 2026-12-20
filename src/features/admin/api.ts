@@ -6,11 +6,11 @@ export interface RespondentItem {
   display_name: string | null
   age_years: number | null
   status: string
+  questionnaire_version: string | null
   submitted_at: string | null
   created_at: string
   result_status: 'available' | 'not_recorded' | 'unavailable'
-  screening_summary: string | null
-  scope_status: string | null
+  factors: string[]
 }
 
 export interface RespondentsPage {
@@ -20,6 +20,7 @@ export interface RespondentsPage {
 
 export interface RespondentAnswer {
   question_number: number
+  question_id: string | null
   sub_field: string | null
   answer_code: string | null
   answer_text: string | null
@@ -116,4 +117,32 @@ export function getRespondentDetail(
     `/api/admin/screenings/${encodeURIComponent(sessionId)}`,
     token,
   )
+}
+
+export interface AdminFactorStat {
+  factor_id: string
+  label: string
+  count: number
+}
+
+export interface AdminAgeStat {
+  age_band: string
+  count: number
+}
+
+export interface AdminTrendPoint {
+  month: string
+  count: number
+}
+
+export interface AdminStats {
+  total_sessions: number
+  total_respondents: number
+  factor_distribution: AdminFactorStat[]
+  age_distribution: AdminAgeStat[]
+  trend: AdminTrendPoint[]
+}
+
+export function getAdminStats(token: string): Promise<AdminStats> {
+  return request<AdminStats>('/api/admin/stats', token)
 }

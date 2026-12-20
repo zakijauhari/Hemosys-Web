@@ -40,9 +40,9 @@ const ProfilePage = lazy(() =>
     default: module.ProfilePage,
   })),
 )
-const ScreeningPage = lazy(() =>
-  import('../pages/ScreeningPage').then((module) => ({
-    default: module.ScreeningPage,
+const ScreeningV2Page = lazy(() =>
+  import('../pages/ScreeningV2Page').then((module) => ({
+    default: module.ScreeningV2Page,
   })),
 )
 const ScreeningHistoryPage = lazy(() =>
@@ -120,7 +120,7 @@ export function AppRoutes() {
             <Route path="dashboard" element={<DashboardPage />} />
             <Route path="profile" element={<ProfilePage />} />
             <Route path="consent" element={<ConsentPage />} />
-            <Route path="screening" element={<ScreeningPage />} />
+            <Route path="screening" element={<ScreeningV2Page />} />
             <Route path="screening/history" element={<ScreeningHistoryPage />} />
             <Route path="screening/history/:id" element={<ScreeningDetailPage />} />
             <Route path="ttd" element={<TtdChecklistPage />} />

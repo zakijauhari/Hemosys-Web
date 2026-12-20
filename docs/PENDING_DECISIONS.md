@@ -209,7 +209,18 @@ Belum diputuskan / menunggu pemilik:
 - Mekanisme production: rekomendasi teknis (Stage 7.6) adalah mulai dari WAF
   Rate Limiting Rules, lalu KV/DO bila butuh batas per pengguna, dan hanya
   pindah API ke Worker bila binding native benar-benar diperlukan. Lihat
-  `docs/SECURITY.md` §12.
+  `docs/SECURITY.md` A12.
+- Cakupan V2: endpoint berlimiter aplikasi = `POST /api/screenings/v2`,
+  `POST /api/account/consent`, `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs`,
+  `POST /api/screenings/:id/explanation`, `POST/DELETE /api/account/deletion-request`,
+  serta endpoint `auth` (IP). Endpoint GET histori/detail, `GET /api/ttd`, dan
+  seluruh `/api/admin/*` belum memakai limiter aplikasi (admin sudah `requireAdmin`).
 - Batas final per kategori (nilai di kode hanya usulan/dokumentasi).
-- Apakah mode wajib diaktifkan sebelum/bersamaan dengan peluncuran.
+- Apakah mode wajib diaktifkan sebelum/bersamaan dengan peluncuran. **Penting:**
+  bila `ENVIRONMENT=production` atau `RATE_LIMIT_ENFORCEMENT=required` diset tanpa
+  binding limiter yang tersedia, seluruh endpoint berlimiter akan mengembalikan
+  **503 fail-closed**. Sebelum WAF/limiter terpasang, pertahankan
+  `RATE_LIMIT_ENFORCEMENT=optional` (atau kosong) dan jangan set
+  `ENVIRONMENT=production`; aktifkan mode wajib hanya setelah mekanisme limiter
+  terbukti berjalan.
 - Kebijakan saat limiter gagal di production (503) dan komunikasi ke pengguna.

@@ -9,8 +9,15 @@ import { useAuth } from '../features/auth/auth-context'
 import {
   AdminApiError,
   getRespondentDetail,
+  type RespondentAnswer,
   type RespondentDetail,
 } from '../features/admin/api'
+import { ScreeningV2ResultView } from '../features/screening/v2/ScreeningV2ResultView'
+import {
+  SCREENING_V2_GROUPS,
+  SCREENING_V2_QUESTION_BY_NUMBER,
+} from '../features/screening/v2/questionnaire'
+import type { ScreeningV2Result } from '../features/screening/v2/result-contract'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 function formatDate(value: string | null): string {
@@ -19,12 +26,14 @@ function formatDate(value: string | null): string {
   return Number.isNaN(date.getTime()) ? '-' : date.toLocaleString('id-ID')
 }
 
-function answerValue(answer: RespondentDetail['answers'][number]): string {
-  if (answer.answer_text) return answer.answer_text
+function answerValue(answer: RespondentAnswer | undefined): string {
+  if (!answer) return 'Tidak diisi'
+  if (answer.answer_text && answer.answer_text.trim()) return answer.answer_text
   if (answer.numeric_value !== null && answer.numeric_value !== undefined) {
     return `${answer.numeric_value}${answer.unit ? ` ${answer.unit}` : ''}`
   }
-  return answer.answer_code ?? '-'
+  if (answer.answer_code) return answer.answer_code
+  return 'Tidak diisi'
 }
 
 export function AdminRespondentDetailPage() {
@@ -81,19 +90,22 @@ export function AdminRespondentDetailPage() {
     )
   }
 
-  const result =
-    detail.result && typeof detail.result === 'object'
-      ? (detail.result as Record<string, unknown>)
+  const byId = new Map<string, RespondentAnswer>()
+  const byNumber = new Map<number, RespondentAnswer>()
+  for (const answer of detail.answers) {
+    if (answer.question_id) byId.set(answer.question_id, answer)
+    byNumber.set(answer.question_number, answer)
+  }
+  const resultV2 =
+    detail.result_status === 'available' && detail.result
+      ? (detail.result as ScreeningV2Result)
       : null
-  const findings = Array.isArray(result?.findings)
-    ? (result?.findings as unknown[]).map(String)
-    : []
 
   return (
     <Container className="py-10 sm:py-12">
       <PageHeader
         eyebrow="Admin · Detail"
-        title={detail.session.user_id ? 'Data Siswi' : 'Detail'}
+        title="Data Siswi"
         description="Tampilan baca-saja. Jawaban dan hasil ditampilkan apa adanya tanpa perhitungan ulang."
       />
 
@@ -110,9 +122,7 @@ export function AdminRespondentDetailPage() {
             <div>
               <dt className="text-muted">Waktu pengisian</dt>
               <dd className="font-medium text-ink">
-                {formatDate(
-                  detail.session.submitted_at ?? detail.session.created_at,
-                )}
+                {formatDate(detail.session.submitted_at ?? detail.session.created_at)}
               </dd>
             </div>
             <div>
@@ -130,88 +140,47 @@ export function AdminRespondentDetailPage() {
           </dl>
         </Card>
 
-        <Card className="p-5">
-          <h2 className="text-lg font-semibold text-ink">Hasil skrining</h2>
-          {detail.result_status === 'available' && result ? (
-            <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
-              <div>
-                <dt className="text-muted">Ringkasan</dt>
-                <dd className="font-medium text-ink">
-                  {String(result.screening_summary ?? '-')}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">Scope</dt>
-                <dd className="font-medium text-ink">
-                  {String(result.scope_status ?? '-')}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">Assessment Hb</dt>
-                <dd className="font-medium text-ink">
-                  {String(result.hb_assessment ?? '-')}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-muted">Tindak lanjut</dt>
-                <dd className="font-medium text-ink">
-                  {String(result.follow_up ?? '-')}
-                </dd>
-              </div>
-              <div className="sm:col-span-2">
-                <dt className="text-muted">Temuan</dt>
-                <dd className="font-medium text-ink">
-                  {findings.length ? findings.join(', ') : 'Tidak ada'}
-                </dd>
-              </div>
-            </dl>
-          ) : (
-            <p className="mt-3 text-sm text-muted">
-              {detail.result_status === 'unavailable'
-                ? 'Hasil tidak tersedia atau tidak didukung.'
-                : 'Belum ada hasil tersimpan.'}
-            </p>
-          )}
-        </Card>
+        {resultV2 ? (
+          <ScreeningV2ResultView result={resultV2} />
+        ) : (
+          <Card role="status" className="p-5 text-sm text-muted">
+            {detail.result_status === 'unavailable'
+              ? 'Hasil untuk sesi ini tidak tersedia atau tidak didukung.'
+              : 'Hasil belum tercatat untuk sesi ini.'}
+          </Card>
+        )}
 
-        <Card className="overflow-x-auto p-0">
-          <div className="border-b border-line px-5 py-4">
-            <h2 className="text-lg font-semibold text-ink">
-              Jawaban kuesioner ({detail.answers.length})
-            </h2>
-          </div>
-          {detail.answers.length === 0 ? (
-            <p className="p-5 text-sm text-muted">Belum ada jawaban tersimpan.</p>
-          ) : (
+        {SCREENING_V2_GROUPS.map((group) => (
+          <Card key={group.id} className="overflow-x-auto p-0">
+            <div className="border-b border-line px-5 py-4">
+              <h2 className="text-lg font-semibold text-ink">{group.label}</h2>
+            </div>
             <table className="w-full min-w-[560px] text-left text-sm">
               <thead className="border-b border-line text-xs uppercase text-muted">
                 <tr>
                   <th className="px-4 py-3">No</th>
-                  <th className="px-4 py-3">Sub-field</th>
+                  <th className="px-4 py-3">Pertanyaan</th>
                   <th className="px-4 py-3">Jawaban</th>
                 </tr>
               </thead>
               <tbody>
-                {detail.answers.map((answer, index) => (
-                  <tr
-                    key={`${answer.question_number}-${answer.sub_field ?? ''}-${index}`}
-                    className="border-b border-line/60"
-                  >
-                    <td className="px-4 py-3 text-muted">
-                      {answer.question_number}
-                    </td>
-                    <td className="px-4 py-3 text-muted">
-                      {answer.sub_field ?? '-'}
-                    </td>
-                    <td className="px-4 py-3 text-ink">
-                      {answerValue(answer)}
-                    </td>
-                  </tr>
-                ))}
+                {group.questionNumbers.map((number) => {
+                  const question = SCREENING_V2_QUESTION_BY_NUMBER.get(number)
+                  if (!question) return null
+                  const answer =
+                    byId.get(question.id) ?? byNumber.get(question.number)
+                  return (
+                    <tr key={question.id} className="border-b border-line/60">
+                      <td className="px-4 py-3 text-muted">{question.number}</td>
+                      <td className="px-4 py-3 text-ink">{question.prompt}</td>
+                      <td className="px-4 py-3 text-ink">{answerValue(answer)}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
-          )}
-        </Card>
+          </Card>
+        ))}
 
         <Link
           to="/admin"
