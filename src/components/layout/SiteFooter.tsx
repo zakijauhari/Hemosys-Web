@@ -57,8 +57,7 @@ export function SiteFooter() {
               className="underline transition-colors hover:text-white"
             >
               Kebijakan Privasi
-            </Link>{' '}
-            (draft). Kontak pengelola ditetapkan sebelum peluncuran.
+            </Link>
           </p>
         </Container>
       </div>
