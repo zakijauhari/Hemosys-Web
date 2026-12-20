@@ -51,5 +51,10 @@ diterapkan ke Production maupun Staging. Data historis tidak dihapus.
 - **Selesai**: migrasi `0014` (aditif) — `question_id` pada jawaban, `question_number` 1..30, `contract_version` v2, RPC `submit_screening_v2` (service_role saja). Divalidasi `npm run check:db` (lokal, tidak diterapkan ke DB mana pun).
 - **Selesai**: endpoint `POST /api/screenings/v2` (validasi 30 jawaban, `evaluateScreeningV2` server-side, `validateScreeningV2Result`, idempotensi `client_request_id`, consent `health_data`).
 - **Selesai**: frontend `/screening` memakai `ScreeningV2Page` (30 pertanyaan, 7 kelompok, progress, validasi, draft localStorage, submit + retry idempoten, tampilan hasil v2).
-- **Belum**: integrasi AI orchestrator v2, Admin, histori/detail V2, penghapusan alur V1. Data/komponen V1 dipertahankan.
-- **Catatan**: trigger B/C tetap nonaktif (`rule-engine.ts`).
+- **Selesai**: histori & detail V2 (`GET /api/screenings` has_result v2, `GET /api/screenings/:id` memakai `mapStoredV2Result` + `question_id`; `ScreeningHistoryPage` & `ScreeningDetailPage` menampilkan 30 jawaban + hasil v2).
+- **Selesai**: Admin V2 (`admin/respondents` & `admin/screenings/[id]` memakai v2; endpoint `GET /api/admin/stats` agregat faktor/usia/tren; halaman Admin diperbarui).
+- **Selesai**: AI Explanation V2 (`v2-prompt`, `v2-output`, `v2-semantic`, `v2-deterministic`, `v2-orchestrator`, endpoint `[id]/explanation` v2, `ScreeningV2ExplanationView` di detail; consent/kill switch/privacy gate/fallback).
+- **Selesai**: pembersihan V1 (kuesioner 20 pertanyaan, Rule Engine V1, result contract V1, komponen hasil/penjelasan V1, AI V1, POST `/api/screenings` V1, test V1 terkait dihapus). Data/DB V1 tidak dihapus.
+- **Catatan**: trigger B/C tetap nonaktif (`rule-engine.ts`). Migrasi `0014` belum diterapkan ke DB mana pun.
+- **Selesai (final polish)**: `ScreeningV2Page` pasca-submit menampilkan `ScreeningV2ExplanationView` yang sama dengan halaman detail; hasil terakhir dipulihkan setelah reload via `localStorage` (`sirani.screening.v2.last:<userId>`) + `GET /api/screenings/:id`; tombol "Isi skrining baru". Validasi runtime AI (mock provider) mencakup primary→secondary sukses, kedua provider gagal, timeout, invalid output, semantic rejection, consent/kill switch, tanpa kategori aktif.
+- **Prasyarat runtime nyata**: migrasi `0014` harus diterapkan ke Supabase sebelum submit V2 bisa menyimpan; `AI_EXPLANATION_ENABLED=true` + `TOKENHARBOR_*` + consent `ai_explanation` diperlukan agar narasi AI (bukan fallback deterministik) berjalan.

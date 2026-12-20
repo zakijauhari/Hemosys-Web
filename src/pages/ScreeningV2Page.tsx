@@ -5,17 +5,22 @@ import { Card } from '../components/ui/Card'
 import { Container } from '../components/ui/Container'
 import { PageHeader } from '../components/ui/PageHeader'
 import { useAuth } from '../features/auth/auth-context'
-import { createClientRequestId } from '../features/screening/api'
 import {
+  createClientRequestId,
   createScreeningV2,
+  getScreeningV2Detail,
   ScreeningV2ApiError,
   type CreatedScreeningV2Response,
 } from '../features/screening/v2/api'
 import {
+  clearLastResult,
   clearV2Draft,
+  loadLastResult,
   loadV2Draft,
+  saveLastResult,
   saveV2Draft,
 } from '../features/screening/v2/draft'
+import { ScreeningV2ExplanationView } from '../features/screening/v2/ScreeningV2ExplanationView'
 import { ScreeningV2ResultView } from '../features/screening/v2/ScreeningV2ResultView'
 import {
   SCREENING_V2_AGE_OPTION_NOT_YET,
@@ -145,7 +150,7 @@ export function ScreeningV2Page() {
   const [answers, setAnswers] = useState<V2Answers>({})
   const [stepIndex, setStepIndex] = useState(0)
   const [errors, setErrors] = useState<V2Errors>({})
-  const [hydrated, setHydrated] = useState(false)
+  const [hydratedFor, setHydratedFor] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState<string | null>(null)
   const [consentRequired, setConsentRequired] = useState(false)
@@ -153,22 +158,69 @@ export function ScreeningV2Page() {
     useState<CreatedScreeningV2Response | null>(null)
   const clientRequestIdRef = useRef<string | null>(null)
   const submittingRef = useRef(false)
+  const previousUserIdRef = useRef<string | null>(null)
+  const hydrated = hydratedFor === userId
 
   useEffect(() => {
-    if (!userId) {
-      setHydrated(true)
-      return
+    let active = true
+    async function hydrate() {
+      if (!userId) {
+        if (active) setHydratedFor('')
+        return
+      }
+      setHydratedFor(null)
+      // Isolasi antar-akun: saat userId berubah, bersihkan state pengguna
+      // sebelumnya sebelum memuat draft/hasil milik pengguna baru.
+      if (previousUserIdRef.current !== userId) {
+        previousUserIdRef.current = userId
+        clientRequestIdRef.current = null
+        setAnswers({})
+        setStepIndex(0)
+        setErrors({})
+        setSavedResponse(null)
+        setSubmitError(null)
+        setConsentRequired(false)
+      }
+      const draft = loadV2Draft(userId)
+      if (draft) {
+        if (active) {
+          setAnswers(draft.answers)
+          setStepIndex(
+            Math.min(
+              Math.max(0, draft.stepIndex),
+              SCREENING_V2_GROUPS.length - 1,
+            ),
+          )
+          clientRequestIdRef.current = draft.clientRequestId
+          setHydratedFor(userId)
+        }
+        return
+      }
+      // Pulihkan hasil terakhir setelah reload (tanpa memanggil AI di sini;
+      // narasi dimuat oleh komponen penjelasan setelah hasil tersimpan).
+      const lastSessionId = loadLastResult(userId)
+      const token = session?.access_token
+      if (lastSessionId && token) {
+        try {
+          const detail = await getScreeningV2Detail(token, lastSessionId)
+          if (active) {
+            setSavedResponse({
+              session: detail.session,
+              result: detail.result,
+              result_status: detail.result_status,
+            })
+          }
+        } catch {
+          clearLastResult(userId)
+        }
+      }
+      if (active) setHydratedFor(userId)
     }
-    const draft = loadV2Draft(userId)
-    if (draft) {
-      setAnswers(draft.answers)
-      setStepIndex(
-        Math.min(Math.max(0, draft.stepIndex), SCREENING_V2_GROUPS.length - 1),
-      )
-      clientRequestIdRef.current = draft.clientRequestId
+    void hydrate()
+    return () => {
+      active = false
     }
-    setHydrated(true)
-  }, [userId])
+  }, [userId, session?.access_token])
 
   useEffect(() => {
     if (!hydrated || !userId || savedResponse) return
@@ -223,6 +275,7 @@ export function ScreeningV2Page() {
       )
       setSavedResponse(created)
       clearV2Draft(userId)
+      if (userId) saveLastResult(userId, created.session.id)
     } catch (error) {
       if (error instanceof ScreeningV2ApiError && error.status === 403) {
         setConsentRequired(true)
@@ -265,6 +318,20 @@ export function ScreeningV2Page() {
     setStepIndex(stepIndex - 1)
   }
 
+  function handleNewScreening() {
+    if (userId) {
+      clearLastResult(userId)
+      clearV2Draft(userId)
+    }
+    clientRequestIdRef.current = createClientRequestId()
+    setSavedResponse(null)
+    setAnswers({})
+    setStepIndex(0)
+    setErrors({})
+    setSubmitError(null)
+    setConsentRequired(false)
+  }
+
   if (savedResponse) {
     const result = savedResponse.result
     return (
@@ -285,9 +352,17 @@ export function ScreeningV2Page() {
                 : 'Jawaban dapat dilihat kembali di halaman riwayat.'}
             </p>
           </Card>
-          <div className="mt-6">
+          <div className="mt-6 space-y-5">
             {savedResponse.result_status === 'available' && result ? (
-              <ScreeningV2ResultView result={result} />
+              <>
+                {session?.access_token ? (
+                  <ScreeningV2ExplanationView
+                    token={session.access_token}
+                    screeningId={savedResponse.session.id}
+                  />
+                ) : null}
+                <ScreeningV2ResultView result={result} />
+              </>
             ) : (
               <Card role="status" className="p-5 text-sm text-muted">
                 Hasil belum tersedia untuk sesi ini.
@@ -295,6 +370,9 @@ export function ScreeningV2Page() {
             )}
           </div>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
+            <Button variant="secondary" onClick={handleNewScreening}>
+              Isi skrining baru
+            </Button>
             <Link
               to="/screening/history"
               className="inline-flex h-11 items-center justify-center rounded-full border border-line bg-white px-5 text-sm font-semibold text-ink"

@@ -3,7 +3,7 @@ import { requireUser } from '../account/_lib/auth'
 import { HttpError } from '../admin/_lib/authorize'
 import { errorResponse, json } from '../admin/_lib/guard'
 import type { Env } from '../admin/_lib/types'
-import { mapStoredResult } from './_lib/result'
+import { mapStoredV2Result } from './v2'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -32,7 +32,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
     const answers = await client
       .from('screening_answers')
       .select(
-        'question_number, sub_field, answer_code, answer_text, numeric_value, unit',
+        'question_number, question_id, sub_field, answer_code, answer_text, numeric_value, unit',
       )
       .eq('session_id', id)
       .order('question_number', { ascending: true })
@@ -45,7 +45,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
       .eq('session_id', id)
       .maybeSingle()
     if (resultRow.error) throw new HttpError(500, 'Gagal membaca hasil')
-    const mapped = mapStoredResult(resultRow.data)
+    const mapped = mapStoredV2Result(resultRow.data as { result: unknown; contract_version: string | null } | null)
 
     const publicSession = {
       id: session.data.id,

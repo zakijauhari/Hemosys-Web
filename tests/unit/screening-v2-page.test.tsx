@@ -15,7 +15,7 @@ import {
   validateV2Answer,
   validateV2All,
 } from '../../src/features/screening/v2/validation'
-import { draftKey } from '../../src/features/screening/v2/draft'
+import { draftKey, lastResultKey } from '../../src/features/screening/v2/draft'
 
 const userId = '00000000-0000-4000-8000-00000000000a'
 const requestId = '00000000-0000-4000-8000-0000000000ff'
@@ -37,11 +37,18 @@ const session = {
   },
 } as unknown as AuthSession
 
-function authValue(): AuthContextValue {
+function authValue(userIdValue = userId): AuthContextValue {
+  const sessionValue =
+    userIdValue === userId
+      ? session
+      : ({
+          ...session,
+          user: { ...session.user, id: userIdValue },
+        } as unknown as AuthSession)
   return {
     status: 'authenticated',
-    session,
-    user: session.user,
+    session: sessionValue,
+    user: sessionValue.user,
     signIn: async () => ({ ok: true, home: '/dashboard' }),
     signUp: async () => ({ ok: true, requiresEmailConfirmation: false }),
     resendConfirmation: async () => ({ ok: true }),
@@ -85,6 +92,26 @@ function seedDraft(stepIndex: number, answers = validAnswers()) {
     draftKey(userId),
     JSON.stringify({ answers, stepIndex, clientRequestId: requestId }),
   )
+}
+
+function explanationResponse() {
+  return {
+    explanation_source: 'deterministic',
+    summary: 'Narasi hasil uji.',
+    factors_narrated: [],
+    disclaimer: 'Hasil ini merupakan skrining awal, bukan diagnosis.',
+    consent_granted: false,
+  }
+}
+
+const submitSession = {
+  id: 'session-1',
+  status: 'submitted',
+  questionnaire_code: 'SIRANI',
+  questionnaire_version: '2.0',
+  ruleset_version: 'siraniv2-rules/1.0',
+  submitted_at: '2026-12-20T00:00:00Z',
+  created_at: '2026-12-20T00:00:00Z',
 }
 
 beforeEach(() => {
@@ -186,33 +213,27 @@ describe('ScreeningV2Page', () => {
     })
   })
 
-  it('submit berhasil menampilkan hasil V2', async () => {
+  it('submit berhasil menampilkan hasil V2 + narasi AI/fallback', async () => {
     seedDraft(6)
-    const fetchMock = vi.fn(async () =>
-      jsonResponse(
-        {
-          session: {
-            id: 'session-1',
-            status: 'submitted',
-            questionnaire_code: 'SIRANI',
-            questionnaire_version: '2.0',
-            ruleset_version: 'siraniv2-rules/1.0',
-            submitted_at: '2026-12-20T00:00:00Z',
-            created_at: '2026-12-20T00:00:00Z',
-          },
-          result: {
-            contract_version: 'sirani-screening/2.0',
-            scope: 'in_scope',
-            factors_to_consider: [],
-            education: [],
-            follow_up: [],
-            evidence: [],
-            notes: ['Hasil ini bukan diagnosis.'],
-          },
-          result_status: 'available',
-        },
-        201,
-      ),
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes('/explanation')
+        ? jsonResponse(explanationResponse())
+        : jsonResponse(
+            {
+              session: submitSession,
+              result: {
+                contract_version: 'sirani-screening/2.0',
+                scope: 'in_scope',
+                factors_to_consider: [],
+                education: [],
+                follow_up: [],
+                evidence: [],
+                notes: ['Hasil ini bukan diagnosis.'],
+              },
+              result_status: 'available',
+            },
+            201,
+          ),
     )
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
@@ -222,46 +243,160 @@ describe('ScreeningV2Page', () => {
     expect(
       await screen.findByRole('heading', { name: 'Penjelasan hasil skrining' }),
     ).toBeTruthy()
-    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
-    expect(url).toBe('/api/screenings/v2')
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Narasi penjelasan hasil skrining',
+      }),
+    ).toBeTruthy()
+    expect(screen.getByText('Narasi hasil uji.')).toBeTruthy()
+    expect(screen.getByText(/Narasi AI belum aktif karena persetujuan/i)).toBeTruthy()
+
+    const submitCalls = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/screenings/v2',
+    )
+    expect(submitCalls).toHaveLength(1)
+    const [, init] = submitCalls[0] as unknown as [string, RequestInit]
     const body = JSON.parse(String(init.body))
     expect(body.client_request_id).toBe(requestId)
     expect(body.answers.rows).toHaveLength(30)
+
+    const explanationCalls = fetchMock.mock.calls.filter(([url]) =>
+      String(url).includes('/explanation'),
+    )
+    expect(explanationCalls).toHaveLength(1)
+    expect(String(explanationCalls[0][0])).toContain('/session-1/explanation')
   })
 
   it('submit gagal dapat dicoba ulang dengan client_request_id sama', async () => {
     seedDraft(6)
-    const fetchMock = vi
-      .fn()
-      .mockResolvedValueOnce(jsonResponse({ error: 'gagal server' }, 500))
-      .mockResolvedValueOnce(
-        jsonResponse(
-          {
-            session: {
-              id: 'session-1',
-              status: 'submitted',
-              questionnaire_code: 'SIRANI',
-              questionnaire_version: '2.0',
-              ruleset_version: 'siraniv2-rules/1.0',
-              submitted_at: '2026-12-20T00:00:00Z',
-              created_at: '2026-12-20T00:00:00Z',
-            },
-            result: null,
-            result_status: 'not_recorded',
-          },
-          201,
-        ),
+    let submitCount = 0
+    const fetchMock = vi.fn(async (url: string) => {
+      if (String(url).includes('/explanation')) {
+        return jsonResponse(explanationResponse())
+      }
+      submitCount += 1
+      if (submitCount === 1) {
+        return jsonResponse({ error: 'gagal server' }, 500)
+      }
+      return jsonResponse(
+        {
+          session: submitSession,
+          result: null,
+          result_status: 'not_recorded',
+        },
+        201,
       )
+    })
     vi.stubGlobal('fetch', fetchMock)
     renderPage()
     await screen.findByRole('heading', { name: SCREENING_V2_GROUPS[6].label })
     fireEvent.click(screen.getByRole('button', { name: 'Kirim jawaban' }))
     expect(await screen.findByRole('alert')).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Kirim jawaban' }))
-    await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(2))
-    const bodies = fetchMock.mock.calls.map(
-      (call) => JSON.parse(String((call as unknown as [string, RequestInit])[1].body)),
+    await waitFor(() => expect(submitCount).toBe(2))
+    const submitCalls = fetchMock.mock.calls.filter(
+      ([url]) => String(url) === '/api/screenings/v2',
+    )
+    const bodies = submitCalls.map((call) =>
+      JSON.parse(String((call as unknown as [string, RequestInit])[1].body)),
     )
     expect(bodies[0].client_request_id).toBe(bodies[1].client_request_id)
+    expect(submitCalls).toHaveLength(2)
+  })
+
+  it('memulihkan hasil tersimpan setelah halaman di-refresh', async () => {
+    localStorage.setItem(lastResultKey(userId), 'session-1')
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes('/explanation')
+        ? jsonResponse(explanationResponse())
+        : jsonResponse({
+            session: submitSession,
+            answers: [],
+            result: {
+              contract_version: 'sirani-screening/2.0',
+              scope: 'in_scope',
+              factors_to_consider: [],
+              education: [],
+              follow_up: [],
+              evidence: [],
+              notes: ['Hasil ini bukan diagnosis.'],
+            },
+            result_status: 'available',
+          }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+    renderPage()
+    expect(
+      await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
+    ).toBeTruthy()
+    expect(
+      await screen.findByRole('heading', {
+        name: 'Narasi penjelasan hasil skrining',
+      }),
+    ).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Kirim jawaban' })).toBeNull()
+  })
+
+  it('mengisolasi draft dan hasil antar-akun pada perangkat yang sama', async () => {
+    const userB = '00000000-0000-4000-8000-00000000000b'
+    localStorage.setItem(lastResultKey(userId), 'session-a')
+    localStorage.setItem(
+      draftKey(userB),
+      JSON.stringify({
+        answers: { q01_animal_iron_frequency: '3–4 hari' },
+        stepIndex: 0,
+        clientRequestId: requestId,
+      }),
+    )
+    const fetchMock = vi.fn(async (url: string) =>
+      String(url).includes('/explanation')
+        ? jsonResponse(explanationResponse())
+        : jsonResponse({
+            session: submitSession,
+            answers: [],
+            result: {
+              contract_version: 'sirani-screening/2.0',
+              scope: 'in_scope',
+              factors_to_consider: [],
+              education: [],
+              follow_up: [],
+              evidence: [],
+              notes: ['Hasil ini bukan diagnosis.'],
+            },
+            result_status: 'available',
+          }),
+    )
+    vi.stubGlobal('fetch', fetchMock)
+
+    const view = render(
+      <AuthContext.Provider value={authValue(userId)}>
+        <MemoryRouter initialEntries={['/screening']}>
+          <ScreeningV2Page />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+    expect(
+      await screen.findByRole('heading', { name: 'Peninjauan selesai' }),
+    ).toBeTruthy()
+
+    view.rerender(
+      <AuthContext.Provider value={authValue(userB)}>
+        <MemoryRouter initialEntries={['/screening']}>
+          <ScreeningV2Page />
+        </MemoryRouter>
+      </AuthContext.Provider>,
+    )
+
+    expect(
+      await screen.findByRole('heading', { name: 'Kuesioner Skrining Awal' }),
+    ).toBeTruthy()
+    expect(screen.queryByText('Peninjauan selesai')).toBeNull()
+    const option = document.getElementById(
+      'q01_animal_iron_frequency-opt-2',
+    ) as HTMLInputElement
+    expect(option.checked).toBe(true)
+    const bDraft = JSON.parse(localStorage.getItem(draftKey(userB)) ?? '{}')
+    expect(bDraft.answers.q01_animal_iron_frequency).toBe('3–4 hari')
+    expect(Object.keys(bDraft.answers)).toHaveLength(1)
   })
 })

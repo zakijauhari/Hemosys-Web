@@ -32,8 +32,13 @@ build/deploy Cloudflare Pages (SPA fallback, env, rollback) ada di
 | `SUPABASE_SERVICE_ROLE_KEY` | backend Functions | tanpa `VITE_` | **Rahasia**; bypass RLS |
 | `TOKENHARBOR_API_KEY` | backend Functions | tanpa `VITE_` | **Rahasia** |
 | `TOKENHARBOR_BASE_URL` | backend Functions | tanpa `VITE_` | Endpoint provider (https) |
-| `TOKENHARBOR_MODEL` | backend Functions | tanpa `VITE_` | Nama model |
+| `TOKENHARBOR_MODEL` | backend Functions | tanpa `VITE_` | Nama model (legacy; dipakai bila primary/secondary tidak diisi) |
 | `TOKENHARBOR_TIMEOUT_MS` | backend Functions | tanpa `VITE_` | Timeout 1000–30000 ms; default 8000 |
+| `TOKENHARBOR_PRIMARY_MODEL` | backend Functions | tanpa `VITE_` | Model utama V2 (default `deepseek-v4.1-flash:free`) |
+| `TOKENHARBOR_SECONDARY_MODEL` | backend Functions | tanpa `VITE_` | Model cadangan V2 (default `mimo-v2.6-flash:free`) |
+| `TOKENHARBOR_PRIMARY_TIMEOUT_MS` | backend Functions | tanpa `VITE_` | Timeout primary (1000–30000 ms) |
+| `TOKENHARBOR_SECONDARY_TIMEOUT_MS` | backend Functions | tanpa `VITE_` | Timeout secondary (1000–30000 ms) |
+| `AI_EXPLANATION_ENABLED` | backend Functions | tanpa `VITE_` | Kill switch AI Explanation; `true` = aktif (default OFF). Butuh consent `ai_explanation` + privacy gate + TokenHarbor |
 | `RATE_LIMIT_ENFORCEMENT` | backend Functions | tanpa `VITE_` | `required` mewajibkan limiter (503 bila tidak ada); default/`optional` fail-open untuk local/dev/testing |
 | `ENVIRONMENT` | backend Functions | tanpa `VITE_` | `production` membuat rate limiting wajib; nilai lain non-production |
 | `VITE_CSP_CONNECT_SRC` | build frontend | `VITE_` | Origin tambahan untuk CSP `connect-src` (dipisah koma); opsional |
@@ -67,7 +72,7 @@ npm install
 cp .env.example .env.local      # isi VITE_* lokal; secret server tidak perlu
 npm run runtime:mock            # mock Supabase + Auth subset di :54321
 npm run dev                     # frontend :5173
-npm run check:db                # migration 0001–0008 dari database kosong + RLS (PGlite)
+npm run check:db                # semua migration (termasuk 0014 screening V2) dari DB kosong + RLS (PGlite)
 npm test                        # unit/integration test (Vitest)
 npm run typecheck               # TS strict frontend + Functions
 npm run build                   # typecheck + build produksi

@@ -44,6 +44,9 @@ describe('buildAiV2Input', () => {
         factor_id: 'FIXTURE_factor',
         label: 'FIXTURE kategori',
         evidence: [{ question_number: 1, answer: 'FIXTURE jawaban mentah' }],
+        education: ['FIXTURE edukasi faktor'],
+        follow_up: ['FIXTURE anjuran faktor'],
+        notes: ['FIXTURE catatan faktor'],
       },
     ])
     expect(input.education).toEqual(['FIXTURE edukasi'])
@@ -51,9 +54,8 @@ describe('buildAiV2Input', () => {
     expect(input.notes).toEqual(['Hasil ini bukan diagnosis.'])
   })
 
-  it('tidak mengirim identitas pengguna atau jawaban di luar evidence', () => {
+  it('tidak mengirim identitas pengguna', () => {
     const serialized = JSON.stringify(buildAiV2Input(fixture))
-    expect(serialized).not.toMatch(/email|user_id|display_name/i)
-    expect(serialized).not.toContain('FIXTURE catatan faktor')
+    expect(serialized).not.toMatch(/email|user_id|display_name|password/i)
   })
 })

@@ -1,68 +1,36 @@
 import type { PagesFunction } from '@cloudflare/workers-types'
-import { logServerEvent } from '../../_lib/log'
 import { enforceRateLimit } from '../../_lib/rate-limit'
 import { requireUser } from '../../account/_lib/auth'
-import { buildDeterministicExplanation } from '../../ai/_lib/deterministic'
-import type { AiExecutionMetadata } from '../../ai/_lib/metadata'
-import {
-  createExplanationOrchestrator,
-  type OrchestrationResult,
-} from '../../ai/_lib/orchestrator'
-import { createPrivacyGate } from '../../ai/_lib/privacy-gate'
 import { hasGrantedAiExplanationConsent } from '../../account/_lib/consent'
+import { createPrivacyGate } from '../../ai/_lib/privacy-gate'
+import { buildV2DeterministicExplanation } from '../../ai/_lib/v2-deterministic'
+import {
+  createV2ExplanationOrchestrator,
+} from '../../ai/_lib/v2-orchestrator'
 import { HttpError } from '../../admin/_lib/authorize'
 import { errorResponse, json } from '../../admin/_lib/guard'
 import type { Env } from '../../admin/_lib/types'
-import { mapStoredResult } from '../_lib/result'
+import { mapStoredV2Result } from '../v2'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
-const SESSION_COLUMNS = 'id, user_id, status'
 
 export interface ExplanationHandlerDeps {
   requireUser?: typeof requireUser
   privacyGate?: () => boolean
   checkAiConsent?: typeof hasGrantedAiExplanationConsent
-  createOrchestrator?: typeof createExplanationOrchestrator
+  createOrchestrator?: typeof createV2ExplanationOrchestrator
 }
 
-function publicExplanation(result: OrchestrationResult) {
-  const output = result.output
-  return {
-    explanation_source: result.source,
-    summary: output.summary,
-    findings_explained: output.findings_explained,
-    education_links: output.education_links,
-    next_steps: output.next_steps,
-    consistency_notes:
-      'consistency_notes' in output ? output.consistency_notes : [],
-    disclaimer: output.disclaimer,
-  }
-}
-
-function deterministicExplanation(result: Parameters<typeof buildDeterministicExplanation>[0]) {
-  const explanation = buildDeterministicExplanation(result)
-  return {
-    explanation_source: 'deterministic' as const,
-    summary: explanation.summary,
-    findings_explained: explanation.findings_explained,
-    education_links: explanation.education_links,
-    next_steps: explanation.next_steps,
-    consistency_notes: explanation.consistency_notes,
-    disclaimer: explanation.disclaimer,
-  }
-}
-
-// POST /api/screenings/:id/explanation
-// Penjelasan hanya dibuat untuk hasil milik pengguna yang sudah tersimpan.
-// Privacy gate default menolak; AI tidak pernah dipaksa aktif di endpoint ini.
+// POST /api/screenings/:id/explanation — narasi V2 untuk hasil milik pengguna.
+// AI hanya menarasikan hasil Rule Engine V2 yang tersimpan. Gate default menolak
+// dan AI default nonaktif; kegagalan provider → fallback deterministik.
 export function createExplanationHandler(
   deps: ExplanationHandlerDeps = {},
 ): PagesFunction<Env> {
   const requireUserFn = deps.requireUser ?? requireUser
   const createOrchestratorFn =
-    deps.createOrchestrator ?? createExplanationOrchestrator
+    deps.createOrchestrator ?? createV2ExplanationOrchestrator
   const checkAiConsentFn = deps.checkAiConsent ?? hasGrantedAiExplanationConsent
 
   return async (context) => {
@@ -79,7 +47,7 @@ export function createExplanationHandler(
       await enforceRateLimit(context.env, 'ai_explanation', userId)
       const session = await client
         .from('screening_sessions')
-        .select(SESSION_COLUMNS)
+        .select('id, user_id, status')
         .eq('id', id)
         .maybeSingle()
       if (session.error) {
@@ -97,50 +65,45 @@ export function createExplanationHandler(
       if (resultRow.error) {
         throw new HttpError(500, 'Gagal membaca hasil skrining')
       }
-
-      const mapped = mapStoredResult(resultRow.data)
+      const mapped = mapStoredV2Result(
+        resultRow.data as { result: unknown; contract_version: string | null } | null,
+      )
       if (mapped.result_status !== 'available' || !mapped.result) {
         throw new HttpError(
           409,
           'Penjelasan belum tersedia untuk sesi skrining ini',
         )
       }
+      const result = mapped.result
 
-      const metadataLogger = {
-        log(metadata: AiExecutionMetadata) {
-          // Hanya metadata operasional; tidak ada prompt/jawaban/data kesehatan.
-          logServerEvent('ai_explanation', {
-            aiStatus: metadata.status,
-            provider: metadata.provider,
-            model: metadata.requested_model,
-            durationMs: metadata.response_time_ms,
-            finishReason: metadata.finish_reason,
-          })
-        },
+      let consentGranted = false
+      try {
+        consentGranted = (await checkAiConsentFn(client, userId)) === true
+      } catch {
+        consentGranted = false
       }
-
-      // Gate memakai identitas hasil autentikasi (userId), bukan body request.
-      // Consent dibaca sekali; kegagalan/DB error => tetap menolak.
-      let privacyGate = deps.privacyGate
-      if (!privacyGate) {
-        let granted = false
-        try {
-          granted = (await checkAiConsentFn(client, userId)) === true
-        } catch {
-          granted = false
-        }
-        privacyGate = createPrivacyGate({ hasConsent: () => granted })
-      }
+      const privacyGate =
+        deps.privacyGate ?? createPrivacyGate({ hasConsent: () => consentGranted })
 
       try {
-        const orchestrator = createOrchestratorFn(context.env, {
-          privacyGate,
-          metadataLogger,
+        const orchestrator = createOrchestratorFn(context.env, { privacyGate })
+        const explained = await orchestrator.explain(result)
+        return json({
+          explanation_source: explained.source,
+          summary: explained.output.summary,
+          factors_narrated: explained.output.factors_narrated,
+          disclaimer: explained.output.disclaimer,
+          consent_granted: consentGranted,
         })
-        return json(publicExplanation(await orchestrator.explain(mapped.result)))
       } catch {
-        // Kesalahan konfigurasi/provider tidak boleh menghilangkan fallback.
-        return json(deterministicExplanation(mapped.result))
+        const fallback = buildV2DeterministicExplanation(result)
+        return json({
+          explanation_source: 'deterministic',
+          summary: fallback.summary,
+          factors_narrated: fallback.factors_narrated,
+          disclaimer: fallback.disclaimer,
+          consent_granted: consentGranted,
+        })
       }
     } catch (error) {
       return errorResponse(error)

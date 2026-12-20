@@ -19,6 +19,7 @@ export const AUDIT_METADATA_KEYS = [
 export const AUDIT_ACTIONS = {
   listRespondents: 'view_respondent_list',
   viewScreeningDetail: 'view_screening_detail',
+  viewScreeningStats: 'view_screening_stats',
   exportData: 'export_data',
   deleteAccount: 'delete_account',
   changeRole: 'change_role',

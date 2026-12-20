@@ -15,15 +15,15 @@ import { PageHeader } from '../components/ui/PageHeader'
 import { useAuth } from '../features/auth/auth-context'
 import { getUserDisplayName } from '../features/auth/auth-user'
 import {
-  listScreenings,
-  ScreeningApiError,
-  type ScreeningSessionSummary,
-} from '../features/screening/api'
+  listScreeningsV2,
+  ScreeningV2ApiError,
+  type V2SessionSummary,
+} from '../features/screening/v2/api'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 interface ScreeningSummary {
   total: number
-  latest: ScreeningSessionSummary | null
+  latest: V2SessionSummary | null
 }
 
 function formatDateTime(value: string | null): string {
@@ -52,14 +52,14 @@ export function DashboardPage() {
     setLoading(true)
     setError(null)
     try {
-      const response = await listScreenings(token, 1, 1)
+      const response = await listScreeningsV2(token, 1, 1)
       setSummary({
         total: response.pagination.total,
         latest: response.items[0] ?? null,
       })
     } catch (loadError) {
       setError(
-        loadError instanceof ScreeningApiError
+        loadError instanceof ScreeningV2ApiError
           ? loadError.message
           : 'Gagal memuat aktivitas skrining.',
       )

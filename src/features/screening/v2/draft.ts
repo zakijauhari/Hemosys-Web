@@ -1,6 +1,7 @@
 import type { V2Answers } from './validation'
 
 const KEY_PREFIX = 'sirani.screening.v2.draft:'
+const LAST_RESULT_PREFIX = 'sirani.screening.v2.last:'
 
 export interface ScreeningV2Draft {
   answers: V2Answers
@@ -68,6 +69,41 @@ export function clearV2Draft(userId: string): void {
   if (!store) return
   try {
     store.removeItem(draftKey(userId))
+  } catch {
+    // abaikan
+  }
+}
+
+export function lastResultKey(userId: string): string {
+  return `${LAST_RESULT_PREFIX}${userId}`
+}
+
+export function saveLastResult(userId: string, sessionId: string): void {
+  const store = storage()
+  if (!store) return
+  try {
+    store.setItem(lastResultKey(userId), sessionId)
+  } catch {
+    // abaikan
+  }
+}
+
+export function loadLastResult(userId: string): string | null {
+  const store = storage()
+  if (!store) return null
+  try {
+    const value = store.getItem(lastResultKey(userId))
+    return value && value.trim() ? value : null
+  } catch {
+    return null
+  }
+}
+
+export function clearLastResult(userId: string): void {
+  const store = storage()
+  if (!store) return
+  try {
+    store.removeItem(lastResultKey(userId))
   } catch {
     // abaikan
   }

@@ -1213,6 +1213,90 @@ end $$;
 
 reset role;
 
+-- 0014: RPC submit_screening_v2 (V2) — valid, idempoten, duplikat ditolak.
+set local role service_role;
+
+do $$
+declare
+  v_user uuid := current_setting('hemosys.user_a')::uuid;
+  v_answers jsonb;
+  v_result jsonb;
+  v_id uuid;
+  v_id2 uuid;
+begin
+  select jsonb_build_object(
+    'rows',
+    jsonb_agg(
+      jsonb_build_object(
+        'question_id', 'q' || lpad(g::text, 2, '0') || '_item',
+        'question_number', g,
+        'answer_text', 'Tidak ingin menjawab'
+      )
+      order by g
+    )
+  )
+  into v_answers
+  from generate_series(1, 30) g;
+
+  v_result := jsonb_build_object(
+    'contract_version', 'sirani-screening/2.0',
+    'scope', 'in_scope',
+    'factors_to_consider', '[]'::jsonb,
+    'education', '[]'::jsonb,
+    'follow_up', '[]'::jsonb,
+    'evidence', '[]'::jsonb,
+    'notes', '["Hasil ini bukan diagnosis."]'::jsonb
+  );
+
+  v_id := public.submit_screening_v2(
+    v_user, '2.0', 'siraniv2-rules/1.0',
+    '00000000-0000-4000-8000-000000000301',
+    v_answers, 'sirani-v2-engine/1.0', 'sirani-screening/2.0', v_result
+  );
+  if v_id is null then
+    raise exception 'FAIL 0014: submit_screening_v2 mengembalikan null';
+  end if;
+
+  v_id2 := public.submit_screening_v2(
+    v_user, '2.0', 'siraniv2-rules/1.0',
+    '00000000-0000-4000-8000-000000000301',
+    v_answers, 'sirani-v2-engine/1.0', 'sirani-screening/2.0', v_result
+  );
+  if v_id2 <> v_id then
+    raise exception 'FAIL 0014: submit_screening_v2 tidak idempoten';
+  end if;
+
+  begin
+    perform public.submit_screening_v2(
+      v_user, '2.0', 'siraniv2-rules/1.0',
+      '00000000-0000-4000-8000-000000000302',
+      jsonb_set(
+        v_answers,
+        '{rows,1,question_id}',
+        v_answers -> 'rows' -> 0 -> 'question_id'
+      ),
+      'sirani-v2-engine/1.0', 'sirani-screening/2.0', v_result
+    );
+    raise exception 'FAIL 0014: question_id duplikat diterima';
+  exception when check_violation then null;
+  end;
+
+  begin
+    perform public.submit_screening_v2(
+      v_user, '2.0', 'siraniv2-rules/1.0',
+      '00000000-0000-4000-8000-000000000303',
+      jsonb_set(v_answers, '{rows,0,question_number}', '99'::jsonb),
+      'sirani-v2-engine/1.0', 'sirani-screening/2.0', v_result
+    );
+    raise exception 'FAIL 0014: question_number 99 diterima';
+  exception when check_violation then null;
+  end;
+
+  raise notice 'PASS 0014: submit_screening_v2 valid, idempoten, dan memvalidasi jawaban';
+end $$;
+
+reset role;
+
 do $$ begin raise notice 'SEMUA PEMERIKSAAN RLS LULUS'; end $$;
 
 rollback;
