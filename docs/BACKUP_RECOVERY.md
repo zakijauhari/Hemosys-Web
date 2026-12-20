@@ -21,6 +21,16 @@ Supabase Dashboard:
 Di repo ini **tidak ada bukti** backup otomatis atau PITR telah dikonfigurasi.
 Perlakukan RPO/RTO sebagai **belum ditetapkan**.
 
+### Status verifikasi Production (`SIRANI-production`, ref `uwciwodqovcwqcfxpokw`)
+Belum diverifikasi dari repo/CLI (tidak ada akses Dashboard pada sesi ini).
+Langkah verifikasi wajib sebelum go-live:
+1. Buka Supabase Dashboard proyek `SIRANI-production` → Database → Backups.
+2. Catat: backup otomatis aktif/tidak, frekuensi, retensi; PITR aktif/tidak
+   (fitur berbayar — jangan diasumsikan).
+3. Lakukan uji restore ke proyek Supabase terpisah (bukan production) dengan
+   prosedur §3 dan catat hasil + RPO/RTO aktual.
+4. Simpan bukti (tanggal, versi migration saat backup, hasil restore) di luar repo.
+
 ## 2. Backup manual (prosedur, belum dijalankan)
 
 Prasyarat: kredensial database (connection string) disimpan sebagai secret di
@@ -51,7 +61,7 @@ persetujuan/penjadwalan.**
 ## 3. Restore ke lingkungan terpisah
 
 1. Siapkan proyek Supabase baru/terpisah (bukan staging/production aktif).
-2. Terapkan migration `0001`-`0011` dari repo.
+2. Terapkan migration `0001`-`0014` dari repo (atau sesuai versi saat backup diambil).
 3. Restore dump data ke proyek terpisah.
 4. Verifikasi: jumlah baris per tabel, RLS/grant, fungsi `private.*`, dan
    tidak ada akses lintas pengguna.
