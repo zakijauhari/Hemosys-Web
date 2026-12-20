@@ -78,7 +78,6 @@ export function DashboardPage() {
         eyebrow="Ruang pengguna"
         title="Dashboard"
         description={`Selamat datang, ${displayName}. Kelola skrining dan data akunmu dari satu tempat.`}
-        badge={<Badge tone="warning">Pratinjau</Badge>}
         actions={
           <Link
             to="/education"
@@ -216,7 +215,7 @@ export function DashboardPage() {
       </div>
 
       <div className="mt-6 rounded-card border border-amber-200 bg-amber-50 p-5">
-        <Badge tone="warning">Batas pratinjau</Badge>
+        <Badge tone="warning">Catatan penting</Badge>
         <p className="mt-3 max-w-3xl text-sm leading-relaxed text-amber-950/80">
           SIRANI tidak menampilkan skor, kategori risiko, atau interpretasi Hb.
           Catatan skrining hanya berisi jawaban yang kamu kirim. Hasil

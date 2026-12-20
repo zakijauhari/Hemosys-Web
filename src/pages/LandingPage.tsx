@@ -14,36 +14,72 @@ import {
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
 
 const highlights = [
-  'Bahasa sederhana',
+  'Bahasa sederhana untuk usia 12–15 tahun',
   'Dirancang untuk remaja putri',
-  'Bukan diagnosis',
+  'Bukan diagnosis medis',
 ]
 
-const plannedFeatures = [
+const mainFeatures = [
+  {
+    icon: ClipboardCheckIcon,
+    title: 'Skrining awal 30 pertanyaan',
+    description:
+      'Kuesioner terstruktur dalam 7 kelompok indikator untuk mengenali faktor yang perlu diperhatikan.',
+  },
+  {
+    icon: ShieldCheckIcon,
+    title: 'Faktor yang perlu diperhatikan',
+    description:
+      'Hasil skrining menampilkan faktor berdasarkan jawabanmu, beserta bukti jawabannya. Tanpa skor atau kategori risiko.',
+  },
   {
     icon: BookOpenIcon,
-    title: 'Edukasi bertahap',
+    title: 'Edukasi & anjuran tindak lanjut',
     description:
-      'Materi tentang anemia, gizi, dan TTD yang disusun agar mudah dipahami.',
+      'Setiap faktor dilengkapi edukasi dan anjuran konsultasi atau pemeriksaan sesuai matriks skrining.',
   },
   {
     icon: ClipboardCheckIcon,
-    title: 'Skrining awal',
+    title: 'Riwayat skrining',
     description:
-      'Kuesioner terstruktur untuk merangkum faktor yang perlu diperhatikan.',
+      'Lihat kembali hasil skrining dan jawaban 30 pertanyaan yang pernah kamu kirim.',
   },
   {
     icon: CalendarCheckIcon,
-    title: 'Catatan TTD',
+    title: 'Checklist Tablet Tambah Darah (TTD)',
     description:
-      'Pemantauan kebiasaan sesuai panduan resmi yang telah disetujui.',
+      'Atur jadwal dan catat konsumsi TTD sesuai arahan tenaga kesehatan atau program yang berlaku.',
+  },
+  {
+    icon: BookOpenIcon,
+    title: 'Materi edukasi',
+    description:
+      'Baca artikel tentang anemia, gizi seimbang, dan kebiasaan sehat sehari-hari.',
+  },
+]
+
+const steps = [
+  {
+    title: 'Buat akun & beri persetujuan',
+    description:
+      'Daftar dengan email aktif, lalu baca dan setujui Kebijakan Privasi sebelum data kesehatan diproses.',
+  },
+  {
+    title: 'Isi skrining 30 pertanyaan',
+    description:
+      'Jawab 7 kelompok pertanyaan sesuai pengalamanmu. Tidak ada jawaban yang dipaksa dan tidak ada penilaian.',
+  },
+  {
+    title: 'Baca hasil & tindak lanjut',
+    description:
+      'Lihat faktor yang perlu diperhatikan, edukasi, dan anjuran konsultasi/pemeriksaan. Kamu juga dapat mencatat TTD dan membuka riwayat.',
   },
 ]
 
 export function LandingPage() {
   useDocumentTitle(
-    'SIRANI — Skrining Risiko Anemia',
-    'Skrining risiko anemia untuk remaja putri dalam bahasa sederhana. Hasil skrining bersifat edukatif, bukan diagnosis.',
+    'SIRANI — Sistem Informasi Skrining Anemia Remaja Putri',
+    'Platform edukasi dan skrining awal faktor risiko anemia untuk remaja putri. Hasil skrining bersifat edukatif, bukan diagnosis.',
   )
 
   return (
@@ -56,16 +92,18 @@ export function LandingPage() {
 
         <Container className="relative grid gap-12 py-16 sm:py-20 lg:grid-cols-[1.05fr_0.95fr] lg:items-center lg:py-24">
           <div className="max-w-2xl">
-            <Badge tone="brand">Skrining Risiko Anemia</Badge>
+            <Badge tone="brand">
+              Sistem Informasi Skrining Anemia Remaja Putri
+            </Badge>
             <h1 className="mt-5 text-4xl font-extrabold tracking-tight text-ink sm:text-5xl lg:text-[3.4rem] lg:leading-[1.05]">
               Kenali faktor risiko anemia,{' '}
               <span className="text-brand-700">mulai dari langkah kecil.</span>
             </h1>
             <p className="mt-5 max-w-xl text-base leading-relaxed text-muted sm:text-lg">
-              SIRANI membantu remaja putri mempelajari anemia dan merangkum
-              faktor risiko melalui edukasi serta kuesioner awal. Hasilnya
-              bersifat edukatif, bukan diagnosis dan bukan pengganti
-              pemeriksaan tenaga kesehatan.
+              SIRANI membantu remaja putri mempelajari anemia dan mengenali
+              faktor yang perlu diperhatikan melalui edukasi serta skrining
+              awal 30 pertanyaan. Hasilnya bersifat edukatif, bukan diagnosis
+              dan bukan pengganti pemeriksaan tenaga kesehatan.
             </p>
 
             <div className="mt-8 flex flex-col gap-3 sm:flex-row">
@@ -81,8 +119,9 @@ export function LandingPage() {
               </Link>
             </div>
             <p className="mt-4 text-xs leading-relaxed text-muted">
-              Pendaftaran dan masuk sudah tersedia. Skrining dan fitur data
-              pengguna masih dalam pengembangan.
+              Skrining 30 pertanyaan, hasil, riwayat, edukasi, dan checklist TTD
+              sudah dapat digunakan. Penjelasan hasil dibuat otomatis
+              (deterministik) berdasarkan faktor skrining.
             </p>
 
             <ul className="mt-8 flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted">
@@ -103,13 +142,13 @@ export function LandingPage() {
             <Card className="relative overflow-hidden p-6 sm:p-8">
               <div className="flex items-center justify-between gap-3">
                 <p className="text-xs font-semibold uppercase tracking-[0.16em] text-brand-700">
-                  Satu pandangan
+                  Fitur SIRANI
                 </p>
-                <Badge tone="neutral">Pratinjau</Badge>
+                <Badge tone="brand">Tersedia</Badge>
               </div>
 
               <div className="mt-6 space-y-5">
-                {plannedFeatures.map((feature) => {
+                {mainFeatures.slice(0, 4).map((feature) => {
                   const Icon = feature.icon
                   return (
                     <div key={feature.title} className="flex gap-3.5">
@@ -134,8 +173,9 @@ export function LandingPage() {
                   Catatan
                 </p>
                 <p className="mt-1.5 text-sm leading-relaxed text-muted">
-                  Fitur di atas masih dalam pengembangan. Pratinjau ini tidak
-                  memuat data klinis atau hasil skrining.
+                  SIRANI membantu mengenali faktor yang perlu diperhatikan.
+                  Hasil skrining bukan diagnosis dan tidak memastikan ada
+                  atau tidaknya anemia.
                 </p>
               </div>
             </Card>
@@ -172,8 +212,8 @@ export function LandingPage() {
                 Materi edukasi disusun bertahap dengan bahasa yang mudah
                 dipahami remaja.
               </p>
-              <Badge tone="warning" className="mt-4">
-                Dalam peninjauan
+              <Badge tone="brand" className="mt-4">
+                Tersedia
               </Badge>
             </Card>
 
@@ -182,14 +222,14 @@ export function LandingPage() {
                 <ClipboardCheckIcon className="h-5 w-5" />
               </span>
               <h3 className="mt-4 text-lg font-bold text-ink">
-                Kuesioner yang terstruktur
+                Kuesioner 30 pertanyaan
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-muted">
-                Skrining awal mengikuti instrumen SIRANI tanpa mengubah
-                pertanyaan atau pilihan jawaban.
+                Skrining awal mengikuti instrumen SIRANI dalam 7 kelompok
+                indikator tanpa mengubah pertanyaan atau pilihan jawaban.
               </p>
-              <Badge tone="warning" className="mt-4">
-                Dalam pengembangan
+              <Badge tone="brand" className="mt-4">
+                Tersedia
               </Badge>
             </Card>
 
@@ -204,10 +244,34 @@ export function LandingPage() {
                 Temuan kuesioner bukan diagnosis dan tidak menggantikan
                 pemeriksaan Hb atau konsultasi tenaga kesehatan.
               </p>
-              <Badge tone="brand" className="mt-4">
+              <Badge tone="neutral" className="mt-4">
                 Prinsip tetap
               </Badge>
             </Card>
+          </div>
+
+          <div className="mt-12">
+            <h3 className="text-2xl font-extrabold tracking-tight text-ink">
+              Fitur utama SIRANI
+            </h3>
+            <div className="mt-6 grid gap-5 md:grid-cols-3">
+              {mainFeatures.map((feature) => {
+                const Icon = feature.icon
+                return (
+                  <Card key={feature.title} className="p-6">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-brand-50 text-brand-700">
+                      <Icon className="h-5 w-5" />
+                    </span>
+                    <h4 className="mt-4 text-base font-bold text-ink">
+                      {feature.title}
+                    </h4>
+                    <p className="mt-2 text-sm leading-relaxed text-muted">
+                      {feature.description}
+                    </p>
+                  </Card>
+                )
+              })}
+            </div>
           </div>
         </Container>
       </section>
@@ -225,29 +289,13 @@ export function LandingPage() {
               Tiga langkah, tanpa tebakan.
             </h2>
             <p className="mt-4 text-base leading-relaxed text-muted">
-              Alur berikut menggambarkan rencana pengalaman pengguna. Pada
-              pratinjau ini, halaman fitur masih berupa placeholder.
+              Mulai dari membuat akun sampai membaca faktor yang perlu
+              diperhatikan. Semua langkah dapat dilakukan langsung di SIRANI.
             </p>
           </div>
 
           <ol className="mt-10 grid gap-5 md:grid-cols-3">
-            {[
-              {
-                title: 'Buat akun',
-                description:
-                  'Siapkan akses agar riwayat dan catatan dapat tersimpan dengan aman.',
-              },
-              {
-                title: 'Isi skrining awal',
-                description:
-                  'Jawab pertanyaan sesuai pengalamanmu. Tidak ada jawaban yang dipaksa.',
-              },
-              {
-                title: 'Baca ringkasan edukatif',
-                description:
-                  'Lihat hal-hal yang perlu diperhatikan beserta topik edukasi terkait.',
-              },
-            ].map((step, index) => (
+            {steps.map((step, index) => (
               <li key={step.title}>
                 <Card className="h-full p-6">
                   <span className="flex h-9 w-9 items-center justify-center rounded-full bg-brand-700 text-sm font-bold text-white">
@@ -263,6 +311,16 @@ export function LandingPage() {
               </li>
             ))}
           </ol>
+
+          <div className="mt-8">
+            <Link
+              to="/education"
+              className={buttonStyles({ variant: 'secondary' })}
+            >
+              Jelajahi materi edukasi
+              <ArrowRightIcon className="h-4 w-4" />
+            </Link>
+          </div>
         </Container>
       </section>
 
@@ -302,8 +360,8 @@ export function LandingPage() {
                   Siap mengenal SIRANI lebih dekat?
                 </h2>
                 <p className="mt-2 text-sm leading-relaxed text-white/80 sm:text-base">
-                  Buat akun untuk mulai. Skrining dan fitur data pengguna masih
-                  dalam pengembangan.
+                  Buat akun untuk mulai skrining 30 pertanyaan, melihat faktor
+                  yang perlu diperhatikan, dan mencatat TTD.
                 </p>
               </div>
               <div className="flex shrink-0 flex-col gap-3 sm:flex-row">

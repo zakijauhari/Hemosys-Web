@@ -5,7 +5,6 @@ import { AuthAlert } from '../../features/auth/AuthAlert'
 import { useAuth } from '../../features/auth/auth-context'
 import { getUserDisplayName } from '../../features/auth/auth-user'
 import { useMobileMenu } from '../../hooks/useMobileMenu'
-import { Badge } from '../ui/Badge'
 import { buttonStyles } from '../ui/Button'
 import { Container } from '../ui/Container'
 import { CloseIcon, LogoutIcon, MenuIcon } from '../ui/Icons'
@@ -56,7 +55,6 @@ export function AppHeader() {
         </nav>
 
         <div className="hidden items-center gap-3 lg:flex">
-          <Badge tone="neutral">Pratinjau</Badge>
           <div className="max-w-40 text-right">
             <p className="text-[11px] leading-tight text-muted">Masuk sebagai</p>
             <p className="truncate text-sm font-semibold text-ink">
@@ -119,8 +117,7 @@ export function AppHeader() {
                   {displayName}
                 </p>
               </div>
-              <Badge tone="neutral">Pratinjau</Badge>
-            </div>
+                </div>
             <button
               type="button"
               onClick={handleSignOut}
