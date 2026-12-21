@@ -1,61 +1,31 @@
 import { HttpError } from '../admin/_lib/authorize'
-import type { Env, RateLimitBinding } from '../admin/_lib/types'
+import type {
+  Env,
+  RateLimitBinding,
+  RateLimitServiceBinding,
+} from '../admin/_lib/types'
+import {
+  RATE_LIMIT_POLICIES,
+  rateLimitKey,
+  type RateLimitCategory,
+} from '../../../shared/rate-limit-policy'
 
-export type RateLimitCategory =
-  | 'auth'
-  | 'screening_submit'
-  | 'consent'
-  | 'ttd_write'
-  | 'ai_explanation'
-  | 'deletion'
-
-export type RateLimitScope = 'ip' | 'user'
+export { RATE_LIMIT_POLICIES, rateLimitKey } from '../../../shared/rate-limit-policy'
+export type {
+  RateLimitCategory,
+  RateLimitPolicy,
+  RateLimitScope,
+} from '../../../shared/rate-limit-policy'
 
 export type RateLimitBindingName =
   | 'RATE_LIMIT'
-  | 'RATE_LIMIT_AUTH'
-  | 'RATE_LIMIT_SCREENING'
-  | 'RATE_LIMIT_CONSENT'
-  | 'RATE_LIMIT_TTD'
-  | 'RATE_LIMIT_AI'
-  | 'RATE_LIMIT_DELETION'
-
-export interface RateLimitPolicy {
-  bindingName: RateLimitBindingName
-  scope: RateLimitScope
-  // Nilai di bawah hanya dokumentasi; batas sebenarnya diatur pada konfigurasi
-  // binding Cloudflare (wrangler/dashboard), bukan di kode ini.
-  limit: number
-  periodSeconds: number
-}
-
-export const RATE_LIMIT_POLICIES: Record<RateLimitCategory, RateLimitPolicy> = {
-  auth: { bindingName: 'RATE_LIMIT_AUTH', scope: 'ip', limit: 30, periodSeconds: 60 },
-  screening_submit: {
-    bindingName: 'RATE_LIMIT_SCREENING',
-    scope: 'user',
-    limit: 10,
-    periodSeconds: 60,
-  },
-  consent: { bindingName: 'RATE_LIMIT_CONSENT', scope: 'user', limit: 10, periodSeconds: 60 },
-  ttd_write: { bindingName: 'RATE_LIMIT_TTD', scope: 'user', limit: 30, periodSeconds: 60 },
-  ai_explanation: {
-    bindingName: 'RATE_LIMIT_AI',
-    scope: 'user',
-    limit: 10,
-    periodSeconds: 60,
-  },
-  deletion: {
-    bindingName: 'RATE_LIMIT_DELETION',
-    scope: 'user',
-    limit: 5,
-    periodSeconds: 300,
-  },
-}
+  | (typeof RATE_LIMIT_POLICIES)[RateLimitCategory]['bindingName']
 
 export const RATE_LIMIT_MESSAGE = 'Terlalu banyak permintaan. Coba lagi nanti.'
 export const RATE_LIMIT_UNAVAILABLE_MESSAGE =
   'Pembatas permintaan belum tersedia. Coba lagi nanti.'
+
+export const RATE_LIMIT_SERVICE_URL = 'https://sirani-rate-limiter.internal/check'
 
 // 429: batas tercapai (perilaku normal). 503: limiter tidak tersedia/gagal
 // (masalah konfigurasi), sengaja dibedakan agar tidak tertukar dengan 429.
@@ -71,19 +41,38 @@ export class RateLimitUnavailableError extends HttpError {
   }
 }
 
+function isPlainRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
 function asBinding(value: unknown): RateLimitBinding | undefined {
   if (
-    value &&
-    typeof value === 'object' &&
-    typeof (value as RateLimitBinding).limit === 'function'
+    isPlainRecord(value) &&
+    typeof (value as { limit?: unknown }).limit === 'function'
   ) {
-    return value as RateLimitBinding
+    return value as unknown as RateLimitBinding
   }
   return undefined
 }
 
-// Binding per kategori dipakai bila ada; jika tidak, jatuh ke `RATE_LIMIT`
-// umum. Bila keduanya tidak ada, pemanggil menentukan fail-open/fail-safe.
+function asServiceBinding(value: unknown): RateLimitServiceBinding | undefined {
+  if (
+    isPlainRecord(value) &&
+    typeof (value as { fetch?: unknown }).fetch === 'function'
+  ) {
+    return value as unknown as RateLimitServiceBinding
+  }
+  return undefined
+}
+
+export function resolveRateLimitService(
+  env: Env,
+): RateLimitServiceBinding | undefined {
+  return asServiceBinding(env.RATE_LIMIT_SERVICE)
+}
+
+// Binding native per kategori dipertahankan untuk kompatibilitas lokal/testing.
+// Production Pages memakai RATE_LIMIT_SERVICE yang diprioritaskan di atas.
 export function resolveRateLimitBinding(
   env: Env,
   category: RateLimitCategory,
@@ -106,16 +95,10 @@ export function isRateLimitRequired(env: Env): boolean {
 
 // Dipakai untuk deteksi/diagnostik: kategori yang belum punya limiter.
 export function unavailableRateLimitCategories(env: Env): RateLimitCategory[] {
+  if (resolveRateLimitService(env)) return []
   return (Object.keys(RATE_LIMIT_POLICIES) as RateLimitCategory[]).filter(
     (category) => !resolveRateLimitBinding(env, category),
   )
-}
-
-export function rateLimitKey(
-  category: RateLimitCategory,
-  identifier: string,
-): string {
-  return `${category}:${identifier}`
 }
 
 // Hanya CF-Connecting-IP (diisi Cloudflare, tidak bisa dipalsukan klien).
@@ -124,6 +107,75 @@ export function clientIp(request: Request): string {
   const ip = request.headers.get('CF-Connecting-IP')?.trim()
   if (!ip || ip.length > 64) return 'unknown'
   return ip
+}
+
+export async function hashRateLimitIdentifier(
+  identifier: string,
+): Promise<string> {
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(identifier),
+  )
+  return Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, '0'),
+  ).join('')
+}
+
+function parseOutcomeSuccess(value: unknown): boolean | undefined {
+  if (!isPlainRecord(value)) return undefined
+  const success = (value as { success?: unknown }).success
+  return typeof success === 'boolean' ? success : undefined
+}
+
+async function checkServiceRateLimiter(
+  service: RateLimitServiceBinding,
+  category: RateLimitCategory,
+  identifierHash: string,
+): Promise<boolean> {
+  const response = await service.fetch(
+    new Request(RATE_LIMIT_SERVICE_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ category, identifier_hash: identifierHash }),
+    }),
+  )
+  if (!response || response.status !== 200) {
+    throw new Error('Rate limiter service returned non-200')
+  }
+  const contentType = response.headers
+    .get('content-type')
+    ?.split(';')[0]
+    ?.trim()
+    .toLowerCase()
+  if (contentType !== 'application/json') {
+    throw new Error('Rate limiter service returned non-JSON response')
+  }
+  let body: unknown
+  try {
+    body = await response.json()
+  } catch {
+    throw new Error('Rate limiter service returned invalid JSON')
+  }
+  const success = parseOutcomeSuccess(body)
+  if (success === undefined) {
+    throw new Error('Rate limiter service returned malformed result')
+  }
+  return success
+}
+
+async function checkNativeRateLimiter(
+  binding: RateLimitBinding,
+  category: RateLimitCategory,
+  identifierHash: string,
+): Promise<boolean> {
+  const result: unknown = await binding.limit({
+    key: rateLimitKey(category, identifierHash),
+  })
+  const success = parseOutcomeSuccess(result)
+  if (success === undefined) {
+    throw new Error('Rate limiter binding returned malformed result')
+  }
+  return success
 }
 
 // Fail-open hanya untuk local/dev/testing (mode opsional). Dalam mode wajib,
@@ -135,21 +187,35 @@ export async function enforceRateLimit(
   identifier: string,
 ): Promise<void> {
   const required = isRateLimitRequired(env)
-  const binding = resolveRateLimitBinding(env, category)
-  if (!binding) {
+  const service = resolveRateLimitService(env)
+  const native = service ? undefined : resolveRateLimitBinding(env, category)
+  if (!service && !native) {
     if (required) throw new RateLimitUnavailableError()
     return
   }
 
-  let result: { success: boolean } | undefined
+  let allowed: boolean
   try {
-    result = await binding.limit({ key: rateLimitKey(category, identifier) })
+    const identifierHash = await hashRateLimitIdentifier(identifier)
+    if (service) {
+      allowed = await checkServiceRateLimiter(
+        service,
+        category,
+        identifierHash,
+      )
+    } else {
+      allowed = await checkNativeRateLimiter(
+        native as RateLimitBinding,
+        category,
+        identifierHash,
+      )
+    }
   } catch {
     if (required) throw new RateLimitUnavailableError()
     return
   }
 
-  if (result && result.success === false) {
+  if (!allowed) {
     throw new RateLimitReachedError()
   }
 }

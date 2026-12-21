@@ -192,81 +192,120 @@ mencatat hanya `errorType`, bukan pesan mentah. Monitoring/alert otomatis
 
 ### Rate limiting
 
-Implementasi: `functions/api/_lib/rate-limit.ts` memakai **Cloudflare Rate
-Limiting binding** (`env.RATE_LIMIT_*`), bukan `Map` in-memory. Setiap kategori
-punya binding dan cakupan key sendiri:
+Arsitektur yang dipilih: **Pages Functions → Service Binding → sidecar Worker
+`sirani-rate-limiter` → Workers Rate Limiting bindings**. Implementasi:
 
-| Kategori | Binding | Key | Endpoint |
-|---|---|---|---|
-| `auth` | `RATE_LIMIT_AUTH` | IP (`CF-Connecting-IP`) | account: consent GET/POST, age-band, deletion GET, role GET |
-| `screening_submit` | `RATE_LIMIT_SCREENING` | `user_id` | `POST /api/screenings/v2` |
-| `consent` | `RATE_LIMIT_CONSENT` | `user_id` | `POST /api/account/consent` |
-| `ttd_write` | `RATE_LIMIT_TTD` | `user_id` | `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs` |
-| `ai_explanation` | `RATE_LIMIT_AI` | `user_id` | `POST /api/screenings/:id/explanation` |
-| `deletion` | `RATE_LIMIT_DELETION` | `user_id` | `POST/DELETE /api/account/deletion-request` |
+- `functions/api/_lib/rate-limit.ts`: adapter di Pages Functions. Memanggil sidecar
+  melalui `env.RATE_LIMIT_SERVICE.fetch()` dengan `POST /check`.
+- `workers/sirani-rate-limiter/`: Worker sidecar tanpa route publik
+  (`workers_dev: false`, `preview_urls: false`, tanpa `routes`). Binding rate limit
+  dideklarasikan di `workers/sirani-rate-limiter/wrangler.jsonc`; **bukan** di
+  `wrangler.jsonc` Pages.
+- `shared/rate-limit-policy.ts`: sumber kebijakan kategori yang dipakai adapter dan
+  sidecar.
 
-Endpoint tanpa limiter aplikasi (perlu WAF/proteksi tambahan): `GET /api/screenings`,
-`GET /api/screenings/:id`, `GET /api/ttd`, `GET /api/health`, dan seluruh endpoint admin
-(`/api/admin/*`, sudah dikunci `requireAdmin`/`requireSuperAdmin` + audit).
+Sidecar hanya menerima `category` dan `identifier_hash` (SHA-256 hex lowercase dari
+identifier). Identifier mentah (user ID, IP, email, token), jawaban, hasil, atau data
+kesehatan tidak boleh dikirim atau diterima. Untuk kategori `auth`, identifier adalah
+`CF-Connecting-IP`; `X-Forwarded-For` tidak dipercaya. Key binding sidecar adalah
+`<category>:<hash>`, dengan binding/namespace terpisah per kategori. Sidecar tidak
+melakukan logging identifier, key, body, atau detail error.
 
-`RATE_LIMIT` (umum) dipakai sebagai fallback bila binding kategori tidak ada.
-Angka `limit`/`period` di `RATE_LIMIT_POLICIES` hanya dokumentasi; batas nyata
-diatur pada binding Cloudflare.
+| Kategori | Binding sidecar | Namespace | Key | Batas | Endpoint |
+|---|---|---|---|---|---|
+| `auth` | `RATE_LIMIT_AUTH` | `730101` | IP (`CF-Connecting-IP`) | 30/60 detik | account: consent GET/POST, age-band, deletion GET, role GET |
+| `screening_submit` | `RATE_LIMIT_SCREENING` | `730102` | `user_id` | 10/60 detik | `POST /api/screenings/v2` |
+| `consent` | `RATE_LIMIT_CONSENT` | `730103` | `user_id` | 10/60 detik | `POST /api/account/consent` |
+| `ttd_write` | `RATE_LIMIT_TTD` | `730104` | `user_id` | 30/60 detik | `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs` |
+| `ai_explanation` | `RATE_LIMIT_AI` | `730105` | `user_id` | 10/60 detik | `POST /api/screenings/:id/explanation` |
+| `deletion` | `RATE_LIMIT_DELETION` | `730106` | `user_id` | **5/60 detik** | `POST/DELETE /api/account/deletion-request` |
 
-**Kompatibilitas Pages (hasil pemeriksaan).** Wrangler `4.86.0` yang dipakai
-proyek **tidak mendukung `ratelimits` pada config Pages**: field itu tidak ada
-di `supportedPagesConfigFields`, sehingga menambahkannya ke `wrangler.jsonc`
-yang berisi `pages_build_output_dir` akan ditolak validator ("Configuration
-file for Pages projects does not support ratelimits"). Karena itu:
+**Kontrak adapter dan validasi respons:**
 
-- **Jangan tambahkan `ratelimits` ke `wrangler.jsonc`.** Dijaga oleh
-  `tests/unit/rate-limit-config.test.ts`.
-- Native Rate Limiting binding hanya bisa dipakai bila API dipindah ke Worker
-  (dengan `main`), atau bila Cloudflare menambahkan dukungan untuk Pages.
-- Untuk Pages saat ini, gunakan **Cloudflare WAF Rate Limiting Rules** (level
-  zone/dashboard) atau binding yang didukung Pages (mis. KV/DO) sebagai
-  mekanisme production — masing-masing butuh keputusan pemilik dan konfigurasi
-  tambahan, belum diimplementasikan.
+- Adapter melakukan SHA-256 terhadap identifier sebelum dikirim; sidecar memvalidasi
+  method, path `/check`, `content-type: application/json`, ukuran body, field yang
+  diizinkan, kategori, dan format hash 64 hex lowercase. Payload asing/mentah ditolak.
+- `200 { "success": true }` → request dilanjutkan.
+- `200 { "success": false }` → **429** dengan pesan tetap
+  `Terlalu banyak permintaan. Coba lagi nanti.`.
+- Binding tidak ada/tidak valid, sidecar error/timeout, status non-200, content-type
+  bukan JSON, JSON rusak, atau `success` bukan boolean (`{}`, `null`, string, angka)
+  adalah **kegagalan limiter**, bukan 429. Dalam mode wajib hasilnya **503** dengan
+  pesan tetap `Pembatas permintaan belum tersedia. Coba lagi nanti.`; dalam mode
+  opsional request fail-open. Kegagalan Service Binding tidak pernah fallback ke
+  binding native.
+- Binding native `RATE_LIMIT_*`/`RATE_LIMIT` hanya dipertahankan untuk kompatibilitas
+  lokal/testing dan tetap divalidasi ketat. Service Binding diprioritaskan di atasnya.
 
-**Mode dan fail-safe** (`_lib/rate-limit.ts`):
+**Mode dan fail-safe:**
 
-- Default **opsional**: local/dev/testing fail-open bila binding tidak ada atau
-  error (request tetap diproses).
+- Default **opsional**: local/dev/testing fail-open bila limiter tidak ada atau gagal.
 - **Wajib** aktif bila `RATE_LIMIT_ENFORCEMENT=required`, atau `ENVIRONMENT=production`.
   `RATE_LIMIT_ENFORCEMENT=optional` menang untuk memaksa fail-open.
-- Dalam mode wajib, limiter yang tidak tersedia/gagal menghasilkan **503**
-  (`RateLimitUnavailableError`) — bukan dilewati diam-diam. Batas yang tercapai
-  menghasilkan **429** (`RateLimitReachedError`). Keduanya sengaja dibedakan.
-- `unavailableRateLimitCategories(env)` dipakai untuk deteksi/diagnostik
-  kategori yang belum punya limiter.
+- `unavailableRateLimitCategories(env)` dipakai untuk diagnostik kategori yang belum
+  punya limiter.
 - Tidak ada logging pada jalur rate limit agar key/PII tidak bocor.
 
-Login/registrasi ditangani langsung oleh Supabase Auth (bukan Functions), jadi
-rate limit kredensial harus diatur di Supabase/WAF. Kategori `auth` di sini
-membatasi verifikasi token per IP pada endpoint akun. Endpoint admin belum
-punya rate limit khusus.
+**Endpoint tanpa limiter aplikasi:** `GET /api/screenings`, `GET /api/screenings/:id`,
+`GET /api/ttd`, `GET /api/health`, dan seluruh endpoint admin (`/api/admin/*`).
+Rekomendasi audit (belum diimplementasikan, perlu keputusan terpisah):
 
-**Keterbatasan rate limiting Cloudflare** (berlaku bila binding/WAF aktif):
+- **Verifikasi token/expensive lookup:** pada endpoint user-scoped, `requireUser`
+  berjalan sebelum limiter per-user; token tidak valid tetap memanggil Supabase Auth.
+  Mitigasi yang tidak merusak isolasi per-user: rule WAF/edge per-IP untuk `/api/*`
+  atau limiter `auth` IP yang ditempatkan sebelum verifikasi token; jangan memakai
+  satu key global untuk semua pengguna.
+- **GET data pengguna:** tambahkan limiter `auth` IP atau kategori baca per-user
+  setelah kebijakan disetujui; jangan menambah limiter tanpa menguji dampak UX.
+- **Admin:** pertahankan `requireAdmin`/`requireSuperAdmin` dan audit fail-closed
+  sebelum membaca data sensitif; tambahkan WAF/Managed Challenge dan/atau limiter
+  admin sebagai defense-in-depth.
+- **Health publik:** risiko rendah; lindungi di edge/WAF bila diperlukan, bukan
+  limiter per-user.
 
-- Batas bersifat **approximate dan per-location** (per-colo/edge), bukan
-  global. Trafik yang tersebar antar lokasi bisa melewati batas total, dan
-  penghitungan dapat sedikit berbeda di tiap edge.
-- KV/DO-based limiter punya karakter lebih lemah (KV: eventual consistency;
-  DO: lebih kuat tetapi butuh `script_name` Worker terpisah untuk Pages).
-- Rate limiting adalah lapisan tambahan di belakang autentikasi, bukan
-  pengganti otorisasi.
+**Keterbatasan rate limiting Cloudflare:**
 
-**Konfigurasi production yang masih harus dilakukan (belum aktif):**
+- Batas Workers Rate Limiting bersifat **approximate dan per-location** (per-colo),
+  bukan global; trafik tersebar antar lokasi bisa melewati batas total. Periode hanya
+  10 atau 60 detik. Batas ketat lintas-lokasi membutuhkan Durable Objects.
+- Rate limiting adalah lapisan tambahan di belakang autentikasi, bukan pengganti
+  otorisasi. Login/registrasi tetap ditangani Supabase Auth; atur rate limit Auth di
+  Supabase/WAF.
+- Namespace ID harus unik dalam akun Cloudflare. Preflight read-only menemukan
+  satu Worker (`zakijauhr-portfolio`) dengan 0 binding dan Worker
+  `sirani-rate-limiter` belum ada, sehingga `730101`–`730106` belum dipakai;
+  verifikasi ulang sebelum deployment.
+- Angka pada `RATE_LIMIT_POLICIES` dan config sidecar harus konsisten; dijaga oleh
+  `tests/unit/rate-limit-config.test.ts`.
 
-1. Putuskan mekanisme limiter production: WAF Rate Limiting Rules, KV/DO, atau
-   pindah API ke Worker agar bisa memakai `[[ratelimits]]`.
-2. Pasang binding/WAF tersebut dan verifikasi perilaku 429/503 di environment
-   production.
-3. Baru setelah itu set `RATE_LIMIT_ENFORCEMENT=required` (atau `ENVIRONMENT=production`).
+**Local, Preview, dan Production:**
 
-Selama belum ada binding, **jangan** menyalakan mode wajib: endpoint sensitif
-akan mengembalikan 503 dan tidak bisa dipakai. Jangan mengklaim rate limiting
-aktif sebelum langkah 1–3 selesai.
+- Local: terminal 1 jalankan `npm run rate-limiter:dev`; terminal 2 jalankan
+  `npx wrangler pages dev dist --service RATE_LIMIT_SERVICE=sirani-rate-limiter`
+  (setelah `npm run build`). Wrangler 4.86.0 mensimulasikan binding rate limit lokal.
+  Smoke test lokal terverifikasi: 30 request pertama ke endpoint `auth` lolos ke
+  pengecekan autentikasi (401) dan request berikutnya 429, tanpa 503. Local rate
+  limit tidak membuktikan perilaku Production. Test unit memakai mock Service
+  Binding; mock bukan pengganti sidecar nyata.
+- Preview dan Production adalah deployment terpisah dan **belum dilakukan**.
+  `wrangler.jsonc` Pages sudah disiapkan untuk Preview: `name` menjadi
+  `hemosys-web` dan `env.preview.services` memasang `RATE_LIMIT_SERVICE` →
+  `sirani-rate-limiter`. Tidak ada `services` top-level, `env.production.services`,
+  atau `ratelimits` pada config Pages; konfigurasi Production tidak berubah.
+- Konfigurasi Cloudflare Preview belum diterapkan: sidecar belum di-deploy, Service
+  Binding belum aktif, dan environment Preview belum memiliki env var/secret.
+  Setelah persetujuan, deploy sidecar tanpa route publik, verifikasi ulang
+  namespace ID, terapkan binding Preview, lalu isi env Preview terpisah
+  (`ENVIRONMENT=preview`, variabel Supabase/frontend Preview). Set
+  `RATE_LIMIT_ENFORCEMENT=required` hanya setelah binding terverifikasi, lalu uji
+  429/503 dan tidak ada mutasi data. `AI_EXPLANATION_ENABLED` tetap OFF.
+- Production memerlukan persetujuan terpisah; jangan mengaktifkan
+  `ENVIRONMENT=production` atau `RATE_LIMIT_ENFORCEMENT=required` di Production
+  sebelum sidecar terpasang dan terverifikasi.
+
+Selama sidecar belum terpasang dan diverifikasi, rate limiting Preview dan
+Production **belum aktif**. Jangan mengklaim rate limiting aktif sebelum deployment
+dan verifikasi tersebut selesai.
 
 ### HTTP security headers
 
@@ -302,26 +341,23 @@ Alasan kompatibilitas:
 - `_headers` diuji lewat `tests/unit/security-headers.test.ts` dan runtime
   (`scripts/runtime-check.mjs`) pada respons halaman dan API.
 
-### Rekomendasi rate limiting production (Stage 7.6)
+### Keputusan rate limiting production (Stage 7.6)
 
-Native Rate Limiting binding tidak kompatibel dengan Pages pada Wrangler
-4.86.0. Evaluasi mekanisme yang kompatibel:
+Keputusan arsitektur: **sidecar Worker + Service Binding**, bukan WAF sebagai
+mekanisme utama aplikasi. Alasan: binding native `ratelimits` tidak didukung config
+Pages pada Wrangler 4.86.0; sidecar Worker dapat memakai Workers Rate Limiting
+bindings per kategori dan tetap memisahkan logika rate limit dari Pages Functions.
 
-| Opsi | Kompatibilitas Pages | Konsistensi | Biaya/kompleksitas | Catatan |
-|---|---|---|---|---|
-| WAF Rate Limiting Rules | Ya (level zone) | Per-lokasi, kasar | Rendah; tergantung paket | Tanpa perubahan kode; cocok untuk burst/IP |
-| KV counter | Ya (binding KV) | Eventual consistency | Menengah; butuh KV + kode | Per-user limit bisa; rawan race ringan |
-| Durable Objects | Ya, tetapi butuh `script_name` Worker terpisah | Kuat/atomik | Tinggi; infra + deployment | Untuk batas ketat lintas-lokasi |
-| Pindah API ke Worker | Ya untuk `[[ratelimits]]` | Kuat | Tinggi; arsitektur berubah | Hanya jika binding native wajib |
+| Opsi | Status | Catatan |
+|---|---|---|
+| Sidecar Worker + Service Binding | **Dipilih** | Binding per kategori, Service Binding internal, tanpa route publik; tetap approximate/per-location |
+| WAF Rate Limiting Rules | Pelengkap | Cocok untuk burst/IP dan `/api/admin/*`; bukan pengganti limiter per-user |
+| KV counter | Tidak dipilih | Eventual consistency; tidak diperlukan saat ini |
+| Durable Objects | Cadangan | Untuk batas ketat lintas-lokasi bila nanti dibutuhkan |
+| Pindah API ke Worker | Tidak dipilih | Perubahan arsitektur besar; tidak diperlukan |
 
-**Rekomendasi:** mulai dengan **Cloudflare WAF Rate Limiting Rules** sebagai
-mekanisme production utama untuk Pages (tanpa mengubah arsitektur), sambil
-mempertahankan adapter fail-open Stage 7.3 sebagai lapisan tambahan.
-Jika nanti dibutuhkan batas per pengguna yang ketat di level aplikasi,
-pertimbangkan KV (lebih sederhana) atau Durable Objects (lebih konsisten),
-dengan persetujuan pemilik. Migrasi API ke Worker hanya jika binding native
-benar-benar diperlukan.
-
-Jangan menyalakan `RATE_LIMIT_ENFORCEMENT=required` sebelum mekanisme dipilih,
-dipasang, dan diverifikasi; sampai saat itu rate limiting production **belum
-aktif**. Tidak ada layanan berbayar yang ditambahkan.
+Deployment sidecar, aktivasi Service Binding Preview, dan pengaktifan mode wajib di
+Preview/Production memerlukan persetujuan terpisah. Sampai itu selesai, rate limiting
+Preview dan Production **belum aktif**; `RATE_LIMIT_ENFORCEMENT=required`/
+`ENVIRONMENT=production` tidak boleh diaktifkan di Production. Tidak ada layanan
+berbayar yang ditambahkan.

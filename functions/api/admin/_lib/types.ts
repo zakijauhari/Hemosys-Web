@@ -1,7 +1,12 @@
-// Binding rate limiting Cloudflare (`limit({ key })`). Semua opsional: bila
-// tidak dikonfigurasi, rate limiting dilewati (fail open) — lihat _lib/rate-limit.
+// Binding rate limiting Cloudflare (`limit({ key })`). Dipertahankan untuk
+// kompatibilitas lokal/testing; production Pages memakai RATE_LIMIT_SERVICE.
 export interface RateLimitBinding {
   limit(input: { key: string }): Promise<{ success: boolean }>
+}
+
+// Service Binding ke Worker sidecar `sirani-rate-limiter`.
+export interface RateLimitServiceBinding {
+  fetch(input: RequestInfo | URL, init?: RequestInit): Promise<Response>
 }
 
 export interface Env {
@@ -22,6 +27,7 @@ export interface Env {
   // Bila bernilai `production`, rate limiting wajib meski RATE_LIMIT_ENFORCEMENT
   // tidak diisi. Nilai lain diperlakukan sebagai non-production.
   ENVIRONMENT?: string
+  RATE_LIMIT_SERVICE?: RateLimitServiceBinding
   RATE_LIMIT?: RateLimitBinding
   RATE_LIMIT_AUTH?: RateLimitBinding
   RATE_LIMIT_SCREENING?: RateLimitBinding

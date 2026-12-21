@@ -43,6 +43,15 @@ build/deploy Cloudflare Pages (SPA fallback, env, rollback) ada di
 | `ENVIRONMENT` | backend Functions | tanpa `VITE_` | `production` membuat rate limiting wajib; nilai lain non-production |
 | `VITE_CSP_CONNECT_SRC` | build frontend | `VITE_` | Origin tambahan untuk CSP `connect-src` (dipisah koma); opsional |
 
+Binding rate limiting (bukan env var): `RATE_LIMIT_SERVICE` adalah Service Binding
+Pages ke Worker sidecar `sirani-rate-limiter` (`workers/sirani-rate-limiter/`).
+Konfigurasi repo sudah menyiapkannya hanya untuk Preview melalui
+`env.preview.services` di `wrangler.jsonc` (`name: hemosys-web`); tidak ada
+`services` top-level, `env.production.services`, atau `ratelimits` di config Pages.
+Konfigurasi Cloudflare Preview belum diterapkan dan sidecar belum di-deploy; Preview
+juga belum memiliki env var/secret. Jalankan sidecar lokal dengan
+`npm run rate-limiter:dev`. Lihat `docs/SECURITY.md` §12.
+
 Aturan:
 
 - Secret tidak pernah memakai prefix `VITE_`, tidak masuk repo, tidak masuk log.
@@ -217,4 +226,8 @@ PostgREST) setelah disetujui.
   dan belum membuktikan perilaku GoTrue produksi.
 - `.env.local` yang menunjuk mock dapat tertanam bila build dijalankan di mesin
   lokal; verifikasi environment sebelum build/deploy.
-- Tidak ada rate limiting pada endpoint baru; perlu ditambahkan sebelum rilis.
+- Rate limiting aplikasi memakai sidecar Worker + Service Binding (lihat
+  `docs/SECURITY.md` §12); Preview dan Production belum di-deploy/aktif. Binding
+  Preview sudah disiapkan di repo, tetapi env Preview belum diisi. Endpoint GET
+  histori/detail, `GET /api/ttd`, `/api/health`, dan `/api/admin/*` belum memakai
+  limiter aplikasi; rekomendasi mitigasi belum diimplementasikan.

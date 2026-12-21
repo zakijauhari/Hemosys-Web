@@ -82,7 +82,9 @@ Backend Functions (server-side):
 - `TOKENHARBOR_API_KEY` = **secret**, hanya bila AI diuji.
 - `TOKENHARBOR_BASE_URL`, `TOKENHARBOR_MODEL`, `TOKENHARBOR_TIMEOUT_MS` =
   non-secret.
-- `RATE_LIMIT_ENFORCEMENT` = **kosong** (fail-open). Jangan `required`.
+- `RATE_LIMIT_ENFORCEMENT` = **kosong** (fail-open). Jangan `required` sampai
+  sidecar `sirani-rate-limiter` dan Service Binding `RATE_LIMIT_SERVICE` tersedia
+  serta diverifikasi di staging.
 - `ENVIRONMENT` = `staging` (bukan `production`).
 
 Aturan:
@@ -98,7 +100,8 @@ Aturan:
 
 - Node: set `NODE_VERSION` (mis. `22`) di Pages env bila ingin konsisten dengan
   lokal. Repo tidak memakai `engines`.
-- Bindings: **tidak ada** (tanpa KV/D1/DO; `ratelimits` tidak dipakai).
+- Bindings: **belum ada** (tanpa KV/D1/DO; `ratelimits` tidak dipakai di config
+  Pages). Service Binding `RATE_LIMIT_SERVICE` ke sidecar belum ditambahkan.
 - `dist/_headers` harus ada pada hasil build (plugin `vite.config.ts`); jika
   tidak, cek plugin. SPA fallback memakai perilaku bawaan Pages (tidak perlu
   `_redirects`), asalkan `dist/index.html` ada dan tidak ada `dist/404.html`.

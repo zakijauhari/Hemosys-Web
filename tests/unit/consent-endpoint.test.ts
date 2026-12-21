@@ -87,6 +87,7 @@ function makeHandler(options: Parameters<typeof fakeClient>[0]) {
 async function invoke(
   handler: PagesFunction<Env>,
   init: RequestInit = {},
+  env: Env = {} as Env,
 ): Promise<Response> {
   const request = new Request('http://localhost/api/account/consent', {
     headers: { Authorization: 'Bearer token', 'content-type': 'application/json' },
@@ -94,7 +95,7 @@ async function invoke(
   })
   const context = {
     request,
-    env: {} as Env,
+    env,
     params: {},
   } as unknown as Parameters<PagesFunction<Env>>[0]
   return handler(context)
@@ -135,6 +136,43 @@ describe('POST /api/account/consent', () => {
       expect(row.consent_method).toBe('digital')
       expect(row.notice_version).toBe(notice.version)
     }
+  })
+
+  it('tetap memproses consent normal saat Service Binding mengizinkan', async () => {
+    const fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input)
+      const body = (await request.json()) as { category: string }
+      expect(['auth', 'consent']).toContain(body.category)
+      return new Response(JSON.stringify({ success: true }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      })
+    })
+    const env = {
+      SUPABASE_URL: 'https://contoh.supabase.co',
+      SUPABASE_SERVICE_ROLE_KEY: 'uji',
+      RATE_LIMIT_ENFORCEMENT: 'required',
+      RATE_LIMIT_SERVICE: { fetch },
+    } as Env
+    const { onRequestPost, inserted } = makeHandler({})
+    const response = await invoke(
+      onRequestPost,
+      {
+        method: 'POST',
+        body: JSON.stringify({
+          notice_version: notice.version,
+          service: true,
+          health_data: true,
+        }),
+      },
+      env,
+    )
+    expect(response.status).toBe(200)
+    expect(inserted.map((row) => row.purpose)).toEqual([
+      'service',
+      'health_data',
+    ])
+    expect(fetch).toHaveBeenCalledTimes(2)
   })
 
   it('menolak field yang memalsukan aktor atau pemilik', async () => {

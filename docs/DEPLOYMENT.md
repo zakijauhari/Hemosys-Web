@@ -100,11 +100,18 @@ edukasi, callback auth).
 
 ## 7. Rate limiting
 
-Native binding tidak kompatibel dengan Pages (Wrangler 4.86.0). Mode
-fail-safe Stage 7.3 dipertahankan. **Jangan** menyalakan
-`RATE_LIMIT_ENFORCEMENT=required`/`ENVIRONMENT=production` sebelum mekanisme
-limiter production terpasang dan diverifikasi. Rekomendasi ada di
-`docs/SECURITY.md` §12 dan `docs/PENDING_DECISIONS.md`.
+Arsitektur: Pages Functions → Service Binding `RATE_LIMIT_SERVICE` → sidecar Worker
+`sirani-rate-limiter` → Workers Rate Limiting bindings. Root `wrangler.jsonc` Pages
+memakai `name: hemosys-web`, tetap tanpa `ratelimits`, dan hanya memasang
+`env.preview.services` (`RATE_LIMIT_SERVICE` → `sirani-rate-limiter`); tidak ada
+`services` top-level atau `env.production.services`. Binding sidecar ada di
+`workers/sirani-rate-limiter/wrangler.jsonc` (tanpa route publik). Local:
+`npm run rate-limiter:dev`. Sidecar/Service Binding **belum di-deploy/diterapkan**
+ke Preview atau Production; Preview juga belum memiliki env var/secret. **Jangan**
+menyalakan `RATE_LIMIT_ENFORCEMENT=required`/`ENVIRONMENT=production` sebelum
+sidecar, binding, dan verifikasi tersedia. Rekomendasi dan langkah Preview ada di
+`docs/SECURITY.md` §12, `docs/PENDING_DECISIONS.md`, dan
+`docs/PRODUCTION_DEPLOYMENT_CHECKLIST.md`.
 
 ## 8. Batasan
 

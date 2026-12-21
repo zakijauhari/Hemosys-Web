@@ -6,6 +6,7 @@ const holder = vi.hoisted(() => ({
   client: null as unknown,
   authorized: true,
   auditCalls: 0,
+  events: [] as string[],
 }))
 
 vi.mock('../../functions/api/admin/_lib/guard', () => ({
@@ -22,6 +23,7 @@ vi.mock('../../functions/api/admin/_lib/guard', () => ({
       })
     }
     holder.auditCalls += 1
+    holder.events.push('audit')
     return handler({ client: holder.client, userId: 'admin-1', role: 'admin' })
   },
   json: (body: unknown, status = 200) =>
@@ -69,6 +71,7 @@ function fakeClient(options: {
     from(table: string) {
       const entry = { table, eqs: [] as string[], selects: [] as string[] }
       calls.push(entry)
+      holder.events.push(`db:${table}`)
       const api: Record<string, unknown> = {}
       api.select = (columns: string) => {
         entry.selects.push(columns)
@@ -130,6 +133,7 @@ async function invoke(id = sessionId): Promise<Response> {
 afterEach(() => {
   holder.authorized = true
   holder.auditCalls = 0
+  holder.events = []
 })
 
 describe('GET /api/admin/screenings/:id — penjelasan tersimpan', () => {
@@ -158,6 +162,10 @@ describe('GET /api/admin/screenings/:id — penjelasan tersimpan', () => {
       status: 'success',
     })
     expect(holder.auditCalls).toBe(1)
+    expect(holder.events[0]).toBe('audit')
+    expect(holder.events.indexOf('audit')).toBeLessThan(
+      holder.events.findIndex((event) => event.startsWith('db:')),
+    )
     const explanationCall = client.calls.find(
       (call) => call.table === 'screening_explanations',
     )

@@ -194,35 +194,52 @@ Belum diputuskan / menunggu peninjauan (jangan diterapkan sepihak):
 
 ## Rate limiting production (Stage 7.3 follow-up)
 
-Sudah diputuskan secara teknis:
+Sudah diputuskan:
 
-- Adapter rate limiting memakai binding Cloudflare bila tersedia.
-- Local/dev/testing **fail-open**; mode wajib (`RATE_LIMIT_ENFORCEMENT=required`
-  atau `ENVIRONMENT=production`) menghasilkan **503** bila limiter tidak ada/gagal,
-  dan **429** bila batas tercapai. Keduanya dibedakan.
-- Rate limiting **belum aktif** di production dan belum boleh diklaim aktif.
-
-Temuan kompatibilitas: Wrangler `4.86.0` menolak `ratelimits` pada config Pages
-(`pages_build_output_dir`), jadi native Rate Limiting binding tidak bisa
-dideklarasikan untuk Pages saat ini.
+- Arsitektur: **Pages Functions → Service Binding → sidecar Worker
+  `sirani-rate-limiter` → Workers Rate Limiting bindings**. Sidecar tanpa route
+  publik; binding dideklarasikan di `workers/sirani-rate-limiter/wrangler.jsonc`,
+  bukan di `wrangler.jsonc` Pages.
+- Identifier di-hash SHA-256 di adapter sebelum dikirim; sidecar hanya menerima
+  `category` + `identifier_hash`. Key terisolasi per kategori dan pengguna.
+- Respons divalidasi ketat: `success:false` → 429; kegagalan limiter/ respons
+  malformed → 503 di mode wajib, fail-open di mode opsional. Kegagalan tidak boleh
+  menjadi 429 palsu.
+- Batas disetujui: `auth` 30/60 IP, `screening_submit` 10/60, `consent` 10/60,
+  `ttd_write` 30/60, `ai_explanation` 10/60, `deletion` **5/60**.
+- Local/dev/testing fail-open; mode wajib (`RATE_LIMIT_ENFORCEMENT=required` atau
+  `ENVIRONMENT=production`) fail-closed 503.
+- Konfigurasi repo Preview sudah disiapkan: `wrangler.jsonc` memakai
+  `name: hemosys-web` dan `env.preview.services` berisi `RATE_LIMIT_SERVICE` →
+  `sirani-rate-limiter`; tidak ada `services` top-level, `env.production.services`,
+  atau `ratelimits` di config Pages. Konfigurasi Production tidak berubah.
+- Preflight read-only namespace: hanya Worker `zakijauhr-portfolio` (0 binding);
+  `sirani-rate-limiter` belum ada, sehingga `730101`–`730106` belum dipakai.
+- Rate limiting **belum aktif** di Preview maupun Production dan belum boleh
+  diklaim aktif.
 
 Belum diputuskan / menunggu pemilik:
 
-- Mekanisme production: rekomendasi teknis (Stage 7.6) adalah mulai dari WAF
-  Rate Limiting Rules, lalu KV/DO bila butuh batas per pengguna, dan hanya
-  pindah API ke Worker bila binding native benar-benar diperlukan. Lihat
-  `docs/SECURITY.md` A12.
-- Cakupan V2: endpoint berlimiter aplikasi = `POST /api/screenings/v2`,
-  `POST /api/account/consent`, `PUT /api/ttd/schedule`, `POST/DELETE /api/ttd/logs`,
-  `POST /api/screenings/:id/explanation`, `POST/DELETE /api/account/deletion-request`,
-  serta endpoint `auth` (IP). Endpoint GET histori/detail, `GET /api/ttd`, dan
-  seluruh `/api/admin/*` belum memakai limiter aplikasi (admin sudah `requireAdmin`).
-- Batas final per kategori (nilai di kode hanya usulan/dokumentasi).
-- Apakah mode wajib diaktifkan sebelum/bersamaan dengan peluncuran. **Penting:**
-  bila `ENVIRONMENT=production` atau `RATE_LIMIT_ENFORCEMENT=required` diset tanpa
-  binding limiter yang tersedia, seluruh endpoint berlimiter akan mengembalikan
-  **503 fail-closed**. Sebelum WAF/limiter terpasang, pertahankan
+- Deployment sidecar dan penerapan Service Binding `RATE_LIMIT_SERVICE` di Preview
+  (config repo sudah disiapkan, tetapi belum di-deploy/diterapkan ke Cloudflare).
+  Deployment Production memerlukan persetujuan terpisah; verifikasi ulang namespace
+  ID unik sebelum deploy.
+- Environment Preview saat ini belum memiliki env var/secret. Setelah persetujuan,
+  isi env Preview terpisah (`ENVIRONMENT=preview`, Supabase/frontend Preview);
+  jangan mengubah env Production.
+- Kapan mode wajib diaktifkan di Preview/Production. **Penting:** bila
+  `ENVIRONMENT=production` atau `RATE_LIMIT_ENFORCEMENT=required` diset tanpa
+  sidecar/binding yang tersedia, seluruh endpoint berlimiter akan mengembalikan
+  **503 fail-closed**. Sebelum sidecar terpasang dan terverifikasi, pertahankan
   `RATE_LIMIT_ENFORCEMENT=optional` (atau kosong) dan jangan set
-  `ENVIRONMENT=production`; aktifkan mode wajib hanya setelah mekanisme limiter
-  terbukti berjalan.
-- Kebijakan saat limiter gagal di production (503) dan komunikasi ke pengguna.
+  `ENVIRONMENT=production`.
+- Apakah WAF Rate Limiting Rules/Managed Challenge ditambahkan sebagai pelengkap
+  untuk `/api/*` dan `/api/admin/*` (terutama verifikasi token/expensive lookup).
+- Rekomendasi audit endpoint belum diimplementasikan: `GET /api/screenings`,
+  `GET /api/screenings/:id`, `GET /api/ttd`, `GET /api/health`, dan seluruh
+  `/api/admin/*` belum memakai limiter aplikasi. Admin tetap `requireAdmin`/
+  `requireSuperAdmin` + audit sebelum membaca data.
+- Mitigasi untuk token tidak valid yang tetap memanggil Supabase Auth sebelum
+  limiter per-user pada endpoint user-scoped (rule edge/IP atau penempatan limiter
+  `auth` sebelum `requireUser`) tanpa merusak isolasi per-user.
+- Kebijakan komunikasi pengguna saat 503 dan pemantauan/alert bila sidecar gagal.

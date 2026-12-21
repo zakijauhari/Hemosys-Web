@@ -10,6 +10,7 @@ import {
   RATE_LIMIT_UNAVAILABLE_MESSAGE,
   RateLimitReachedError,
   RateLimitUnavailableError,
+  hashRateLimitIdentifier,
   rateLimitKey,
   resolveRateLimitBinding,
   unavailableRateLimitCategories,
@@ -39,16 +40,18 @@ describe('enforceRateLimit', () => {
     ).resolves.toBeUndefined()
   })
 
-  it('mengirim key kategori + identitas ke binding', async () => {
+  it('mengirim key kategori + hash SHA-256 identitas ke binding', async () => {
     const rate = binding({ success: true })
     await enforceRateLimit(
       { ...baseEnv, RATE_LIMIT_SCREENING: rate },
       'screening_submit',
       'user-a',
     )
+    const hash = await hashRateLimitIdentifier('user-a')
     expect(rate.limit).toHaveBeenCalledWith({
-      key: rateLimitKey('screening_submit', 'user-a'),
+      key: rateLimitKey('screening_submit', hash),
     })
+    expect(JSON.stringify(rate.limit.mock.calls)).not.toContain('user-a')
   })
 
   it('melempar 429 saat limit tercapai', async () => {
@@ -145,6 +148,9 @@ describe('kebijakan rate limit', () => {
     expect(RATE_LIMIT_POLICIES.deletion.bindingName).toBe(
       'RATE_LIMIT_DELETION',
     )
+    expect(RATE_LIMIT_POLICIES.deletion.limit).toBe(5)
+    expect(RATE_LIMIT_POLICIES.deletion.periodSeconds).toBe(60)
+    expect(RATE_LIMIT_POLICIES.deletion.scope).toBe('user')
   })
 
   it('key berbeda per kategori dan identitas', () => {
