@@ -3,7 +3,8 @@ import type { PagesFunction } from '@cloudflare/workers-types'
 import type { Env } from '../../functions/api/admin/_lib/types'
 import { buildAiV2Input } from '../../functions/api/ai/_lib/v2'
 import { buildV2DeterministicExplanation } from '../../functions/api/ai/_lib/v2-deterministic'
-import { V2_DISCLAIMER, V2_NEUTRAL_SUMMARY, validateV2Output } from '../../functions/api/ai/_lib/v2-output'
+import type { AiExecutionMetadata } from '../../functions/api/ai/_lib/metadata'
+import { V2_DISCLAIMER, validateV2Output } from '../../functions/api/ai/_lib/v2-output'
 import { orchestrateV2Explanation } from '../../functions/api/ai/_lib/v2-orchestrator'
 import { validateV2Semantics } from '../../functions/api/ai/_lib/v2-semantic'
 import { evaluateScreeningV2 } from '../../src/features/screening/v2/rule-engine'
@@ -28,7 +29,10 @@ const provider = {
 
 function aiOutputFor(result: typeof oneFactor) {
   return {
-    summary: 'Berikut faktor yang perlu diperhatikan dari jawabanmu. Hasil ini bukan diagnosis.',
+    summary:
+      result.factors_to_consider.length > 0
+        ? 'Berikut faktor yang perlu diperhatikan dari jawabanmu. Hasil ini bukan diagnosis.'
+        : 'Edukasi umum tentang pola makan bergizi seimbang dan kebiasaan sehat. Hasil ini bukan diagnosis.',
     factors_narrated: result.factors_to_consider.map((factor) => ({
       factor_id: factor.factor_id,
       explanation: `${factor.label}. Ini perlu diperhatikan dan bukan diagnosis.`,
@@ -37,10 +41,11 @@ function aiOutputFor(result: typeof oneFactor) {
   }
 }
 
-function providerResponse(content: string) {
+function providerResponse(content: string, model?: string) {
   return {
     ok: true,
     json: async () => ({
+      ...(model ? { model } : {}),
       choices: [{ finish_reason: 'stop', message: { content } }],
     }),
   } as unknown as Response
@@ -75,6 +80,32 @@ describe('AI V2 — orchestrator', () => {
     expect(res.source).toBe('ai')
     expect(res.output.factors_narrated).toHaveLength(1)
     expect(fetchMock).toHaveBeenCalledOnce()
+  })
+
+  it('memakai model aktual dari provider dan mencatat metadata', async () => {
+    const output = aiOutputFor(oneFactor)
+    const logs: AiExecutionMetadata[] = []
+    const fetchMock = vi.fn(async () =>
+      providerResponse(JSON.stringify(output), 'test-model-actual'),
+    )
+    const res = await orchestrateV2Explanation({
+      result: oneFactor,
+      enabled: true,
+      primary: provider,
+      secondary: null,
+      privacyGate: () => true,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      metadataLogger: { log: (metadata) => logs.push(metadata) },
+    })
+    expect(res.source).toBe('ai')
+    expect(res.modelId).toBe('test-model-actual')
+    expect(logs).toHaveLength(1)
+    expect(logs[0]).toMatchObject({
+      requested_model: 'test-model',
+      returned_model: 'test-model-actual',
+      finish_reason: 'stop',
+      status: 'success',
+    })
   })
 
   it('beberapa kategori → semua dinarasikan', async () => {
@@ -122,8 +153,9 @@ describe('AI V2 — orchestrator', () => {
     expect(fetchMock).not.toHaveBeenCalled()
   })
 
-  it('tidak ada kategori aktif → narasi netral tanpa provider', async () => {
-    const fetchMock = vi.fn()
+  it('nol faktor + AI aktif → edukasi umum dari provider tanpa mengarang faktor', async () => {
+    const output = aiOutputFor(noFactors)
+    const fetchMock = vi.fn(async () => providerResponse(JSON.stringify(output)))
     const res = await orchestrateV2Explanation({
       result: noFactors,
       enabled: true,
@@ -132,10 +164,11 @@ describe('AI V2 — orchestrator', () => {
       privacyGate: () => true,
       fetchImpl: fetchMock as unknown as typeof fetch,
     })
-    expect(res.source).toBe('deterministic')
-    expect(res.output.summary).toBe(V2_NEUTRAL_SUMMARY)
+    expect(res.source).toBe('ai')
+    expect(res.modelId).toBe('test-model')
+    expect(res.output.summary).toBe(output.summary)
     expect(res.output.factors_narrated).toEqual([])
-    expect(fetchMock).not.toHaveBeenCalled()
+    expect(fetchMock).toHaveBeenCalledOnce()
   })
 
   it('provider timeout → fallback deterministik', async () => {
@@ -174,6 +207,7 @@ describe('AI V2 — orchestrator', () => {
   })
 
   it('respons provider tidak valid (bukan JSON) → fallback deterministik', async () => {
+    const statuses: string[] = []
     const fetchMock = vi.fn(async () => providerResponse('bukan json'))
     const res = await orchestrateV2Explanation({
       result: oneFactor,
@@ -182,8 +216,30 @@ describe('AI V2 — orchestrator', () => {
       secondary: null,
       privacyGate: () => true,
       fetchImpl: fetchMock as unknown as typeof fetch,
+      metadataLogger: { log: (metadata) => statuses.push(metadata.status) },
     })
     expect(res.source).toBe('deterministic')
+    expect(statuses).toEqual(['invalid_output'])
+  })
+
+  it('output provider melanggar semantic validator → fallback deterministik', async () => {
+    const unsafe = {
+      ...aiOutputFor(oneFactor),
+      summary: 'Kamu pasti anemia.',
+    }
+    const statuses: string[] = []
+    const fetchMock = vi.fn(async () => providerResponse(JSON.stringify(unsafe)))
+    const res = await orchestrateV2Explanation({
+      result: oneFactor,
+      enabled: true,
+      primary: provider,
+      secondary: null,
+      privacyGate: () => true,
+      fetchImpl: fetchMock as unknown as typeof fetch,
+      metadataLogger: { log: (metadata) => statuses.push(metadata.status) },
+    })
+    expect(res.source).toBe('deterministic')
+    expect(statuses).toEqual(['invalid_output'])
   })
 
   it('provider utama gagal → provider sekunder berhasil (narasi AI)', async () => {
@@ -288,8 +344,15 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
     userId?: string
     result?: unknown
     orchestratorSource?: 'ai' | 'deterministic'
+    orchestratorOutput?: ReturnType<typeof aiOutputFor>
+    aiEnabled?: boolean
+    storedExplanation?: { explanation: unknown } | null
+    persistToStore?: boolean
+    persistError?: unknown
   }) {
     const eqFilters: string[] = []
+    const upserts: { table: string; row: Record<string, unknown> }[] = []
+    let stored: { explanation: unknown } | null = options.storedExplanation ?? null
     const client = {
       from(table: string) {
         const api: Record<string, unknown> = {}
@@ -298,6 +361,8 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
           eqFilters.push(column)
           return api
         }
+        api.order = () => api
+        api.limit = () => api
         api.maybeSingle = async () => {
           if (table === 'screening_sessions') {
             return {
@@ -308,13 +373,24 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
           if (table === 'screening_results') {
             return {
               data: {
+                id: 'result-1',
                 contract_version: 'sirani-screening/2.0',
                 result: options.result ?? oneFactor,
               },
               error: null,
             }
           }
+          if (table === 'screening_explanations') {
+            return { data: stored, error: null }
+          }
           return { data: null, error: null }
+        }
+        api.upsert = async (row: Record<string, unknown>) => {
+          upserts.push({ table, row })
+          if (!options.persistError && options.persistToStore) {
+            stored = { explanation: row.explanation }
+          }
+          return { error: options.persistError ?? null }
         }
         return api
       },
@@ -323,11 +399,17 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
       client,
       userId: options.userId ?? ownerId,
     }))
+    const explain = vi.fn(async () => ({
+      source: options.orchestratorSource ?? 'deterministic',
+      output: options.orchestratorOutput ?? aiOutputFor(oneFactor),
+      modelId:
+        (options.orchestratorSource ?? 'deterministic') === 'ai'
+          ? 'test-model'
+          : null,
+    }))
     const createOrchestrator = vi.fn((_env: unknown, deps?: { privacyGate?: () => boolean }) => ({
-      explain: async () => ({
-        source: options.orchestratorSource ?? 'deterministic',
-        output: aiOutputFor(oneFactor),
-      }),
+      config: { enabled: options.aiEnabled ?? true },
+      explain,
       gate: deps?.privacyGate,
     }))
     const handler = createExplanationHandler({
@@ -335,7 +417,7 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
       checkAiConsent: async () => options.consent ?? false,
       createOrchestrator: createOrchestrator as unknown as typeof import('../../functions/api/ai/_lib/v2-orchestrator').createV2ExplanationOrchestrator,
     })
-    return { handler, createOrchestrator }
+    return { handler, createOrchestrator, upserts, explain }
   }
 
   async function invoke(handler: PagesFunction<Env>): Promise<Response> {
@@ -352,12 +434,86 @@ describe('POST /api/screenings/:id/explanation (V2)', () => {
   }
 
   it('consent aktif → source AI dan consent_granted true', async () => {
-    const { handler } = makeHandler({ consent: true, orchestratorSource: 'ai' })
+    const { handler, upserts } = makeHandler({ consent: true, orchestratorSource: 'ai' })
     const response = await invoke(handler)
     expect(response.status).toBe(200)
     const body = (await response.json()) as Record<string, unknown>
     expect(body.explanation_source).toBe('ai')
     expect(body.consent_granted).toBe(true)
+    expect(upserts).toHaveLength(1)
+    expect(upserts[0].row).toMatchObject({
+      result_id: 'result-1',
+      provider: 'TokenHarbor',
+      model_id: 'test-model',
+      status: 'success',
+    })
+  })
+
+  it('AI enabled + nol faktor + consent → narasi AI edukasi umum tanpa faktor', async () => {
+    const { handler, upserts } = makeHandler({
+      consent: true,
+      orchestratorSource: 'ai',
+      result: noFactors,
+      orchestratorOutput: aiOutputFor(noFactors),
+    })
+    const body = (await (await invoke(handler)).json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('ai')
+    expect(body.factors_narrated).toEqual([])
+    expect(upserts).toHaveLength(1)
+  })
+
+  it('pemanggilan berulang memakai narasi tersimpan tanpa memanggil provider lagi', async () => {
+    const { handler, upserts, explain } = makeHandler({
+      consent: true,
+      orchestratorSource: 'ai',
+      persistToStore: true,
+    })
+    const first = (await (await invoke(handler)).json()) as Record<string, unknown>
+    const second = (await (await invoke(handler)).json()) as Record<string, unknown>
+    expect(first.explanation_source).toBe('ai')
+    expect(second.explanation_source).toBe('ai')
+    expect(second.summary).toBe(first.summary)
+    expect(upserts).toHaveLength(1)
+    expect(explain).toHaveBeenCalledTimes(1)
+  })
+
+  it('narasi tersimpan tidak cocok dengan faktor hasil → provider dipanggil ulang', async () => {
+    const mismatched = {
+      ...aiOutputFor(oneFactor),
+      factors_narrated: [
+        { factor_id: 'faktor_lain', explanation: 'Faktor tidak dikenal.' },
+      ],
+    }
+    const { handler, upserts, explain } = makeHandler({
+      consent: true,
+      storedExplanation: { explanation: mismatched },
+      orchestratorSource: 'deterministic',
+    })
+    const body = (await (await invoke(handler)).json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('deterministic')
+    expect(explain).toHaveBeenCalledTimes(1)
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('AI disabled → deterministic meskipun ada narasi tersimpan', async () => {
+    const { handler, upserts } = makeHandler({
+      consent: true,
+      aiEnabled: false,
+      storedExplanation: { explanation: aiOutputFor(oneFactor) },
+    })
+    const body = (await (await invoke(handler)).json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('deterministic')
+    expect(upserts).toHaveLength(0)
+  })
+
+  it('gagal menyimpan narasi AI → deterministic fallback', async () => {
+    const { handler } = makeHandler({
+      consent: true,
+      orchestratorSource: 'ai',
+      persistError: { message: 'insert gagal' },
+    })
+    const body = (await (await invoke(handler)).json()) as Record<string, unknown>
+    expect(body.explanation_source).toBe('deterministic')
   })
 
   it('consent tidak aktif → deterministic + consent_granted false (AI tidak dipanggil)', async () => {

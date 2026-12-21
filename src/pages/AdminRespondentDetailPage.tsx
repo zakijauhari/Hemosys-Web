@@ -13,12 +13,17 @@ import {
   type RespondentDetail,
 } from '../features/admin/api'
 import { ScreeningV2ResultView } from '../features/screening/v2/ScreeningV2ResultView'
+import { FACTOR_RULES } from '../features/screening/v2/rule-engine'
 import {
   SCREENING_V2_GROUPS,
   SCREENING_V2_QUESTION_BY_NUMBER,
 } from '../features/screening/v2/questionnaire'
 import type { ScreeningV2Result } from '../features/screening/v2/result-contract'
 import { useDocumentTitle } from '../hooks/useDocumentTitle'
+
+const FACTOR_LABELS = new Map(
+  FACTOR_RULES.map((rule) => [rule.factor_id, rule.label]),
+)
 
 function formatDate(value: string | null): string {
   if (!value) return '-'
@@ -139,6 +144,36 @@ export function AdminRespondentDetailPage() {
             </div>
           </dl>
         </Card>
+
+        {detail.explanation ? (
+          <Card className="p-5">
+            <h2 className="text-lg font-bold text-ink">
+              Narasi penjelasan AI tersimpan
+            </h2>
+            {detail.explanation.explanation.summary ? (
+              <p className="mt-2 text-sm leading-relaxed text-ink">
+                {detail.explanation.explanation.summary}
+              </p>
+            ) : null}
+            {detail.explanation.explanation.factors_narrated?.length ? (
+              <ul className="mt-4 space-y-3 text-sm leading-relaxed text-muted">
+                {detail.explanation.explanation.factors_narrated.map((item) => (
+                  <li key={item.factor_id}>
+                    <p className="font-semibold text-ink">
+                      {FACTOR_LABELS.get(item.factor_id) ?? item.factor_id}
+                    </p>
+                    <p className="mt-1">{item.explanation}</p>
+                  </li>
+                ))}
+              </ul>
+            ) : null}
+            {detail.explanation.explanation.disclaimer ? (
+              <p className="mt-4 rounded-card bg-surface-muted px-3.5 py-3 text-xs leading-relaxed text-muted">
+                {detail.explanation.explanation.disclaimer}
+              </p>
+            ) : null}
+          </Card>
+        ) : null}
 
         {resultV2 ? (
           <ScreeningV2ResultView result={resultV2} />

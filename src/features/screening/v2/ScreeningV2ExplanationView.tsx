@@ -77,6 +77,11 @@ export function ScreeningV2ExplanationView({
       <h2 className="text-lg font-bold text-ink">
         Narasi penjelasan hasil skrining
       </h2>
+      <p className="mt-1 text-xs font-semibold uppercase tracking-[0.12em] text-brand-700">
+        {data.explanation_source === 'ai'
+          ? 'Dijelaskan oleh AI'
+          : 'Penjelasan otomatis'}
+      </p>
       {data.explanation_source === 'deterministic' && !data.consent_granted ? (
         <p className="mt-2 rounded-card bg-surface-muted px-3 py-2 text-xs leading-relaxed text-muted">
           Narasi AI belum aktif karena persetujuan penggunaan AI belum diberikan.

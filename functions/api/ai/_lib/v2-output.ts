@@ -18,6 +18,32 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
+export function parseStoredV2Explanation(
+  value: unknown,
+): AiV2NarrativeOutput | null {
+  if (!isRecord(value)) return null
+  if (typeof value.summary !== 'string' || typeof value.disclaimer !== 'string') {
+    return null
+  }
+  if (!Array.isArray(value.factors_narrated)) return null
+  const factors: AiV2NarrativeOutput['factors_narrated'] = []
+  for (const item of value.factors_narrated) {
+    if (
+      !isRecord(item) ||
+      typeof item.factor_id !== 'string' ||
+      typeof item.explanation !== 'string'
+    ) {
+      return null
+    }
+    factors.push({ factor_id: item.factor_id, explanation: item.explanation })
+  }
+  return {
+    summary: value.summary,
+    factors_narrated: factors,
+    disclaimer: value.disclaimer,
+  }
+}
+
 export function validateV2Output(
   value: unknown,
   inputFactorIds: ReadonlySet<string>,

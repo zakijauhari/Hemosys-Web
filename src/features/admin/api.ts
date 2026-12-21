@@ -28,6 +28,19 @@ export interface RespondentAnswer {
   unit: string | null
 }
 
+export interface RespondentExplanation {
+  provider: string
+  model_id: string
+  prompt_version: string
+  explanation: {
+    summary?: string
+    factors_narrated?: { factor_id: string; explanation: string }[]
+    disclaimer?: string
+  }
+  status: string
+  created_at: string
+}
+
 export interface RespondentDetail {
   session: {
     id: string
@@ -42,7 +55,7 @@ export interface RespondentDetail {
   answers: RespondentAnswer[]
   result: unknown
   result_status: string
-  explanation: null
+  explanation: RespondentExplanation | null
 }
 
 export class AdminApiError extends Error {

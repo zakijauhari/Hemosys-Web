@@ -3,6 +3,7 @@ import { AUDIT_ACTIONS } from '../_lib/audit'
 import { HttpError } from '../_lib/authorize'
 import { json, withAdminAudit } from '../_lib/guard'
 import type { Env } from '../_lib/types'
+import { parseStoredV2Explanation } from '../../ai/_lib/v2-output'
 import { mapStoredV2Result } from '../../screenings/v2'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
@@ -45,7 +46,7 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
 
       const resultRow = await client
         .from('screening_results')
-        .select('result, contract_version')
+        .select('id, result, contract_version')
         .eq('session_id', id)
         .maybeSingle()
       if (resultRow.error) throw new HttpError(500, 'Gagal membaca hasil')
@@ -53,12 +54,40 @@ export const onRequestGet: PagesFunction<Env> = async (context) => {
         resultRow.data as { result: unknown; contract_version: string | null } | null,
       )
 
+      let explanation: Record<string, unknown> | null = null
+      const resultId =
+        resultRow.data &&
+        typeof resultRow.data === 'object' &&
+        typeof (resultRow.data as { id?: unknown }).id === 'string'
+          ? (resultRow.data as { id: string }).id
+          : null
+      if (resultId) {
+        const explanationRow = await client
+          .from('screening_explanations')
+          .select(
+            'provider, model_id, prompt_version, explanation, status, created_at',
+          )
+          .eq('result_id', resultId)
+          .eq('status', 'success')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle()
+        if (explanationRow.error) {
+          throw new HttpError(500, 'Gagal membaca penjelasan')
+        }
+        if (explanationRow.data && typeof explanationRow.data === 'object') {
+          const row = explanationRow.data as Record<string, unknown>
+          const parsed = parseStoredV2Explanation(row.explanation)
+          if (parsed) explanation = { ...row, explanation: parsed }
+        }
+      }
+
       return json({
         session: session.data,
         answers: answers.data ?? [],
         result: mapped.result,
         result_status: mapped.result_status,
-        explanation: null,
+        explanation,
       })
     },
   )

@@ -40,6 +40,7 @@ describe('ScreeningV2ExplanationView', () => {
     expect(
       await screen.findByText(/Narasi AI belum aktif karena persetujuan/i),
     ).toBeTruthy()
+    expect(screen.getByText('Penjelasan otomatis')).toBeTruthy()
     expect(screen.getByText('Ringkasan otomatis.')).toBeTruthy()
   })
 
@@ -65,6 +66,7 @@ describe('ScreeningV2ExplanationView', () => {
       <ScreeningV2ExplanationView token="token" screeningId={screeningId} />,
     )
     expect(await screen.findByText('Narasi AI.')).toBeTruthy()
+    expect(screen.getByText('Dijelaskan oleh AI')).toBeTruthy()
     expect(
       screen.getByText('Minum teh dekat makan perlu diperhatikan.'),
     ).toBeTruthy()
